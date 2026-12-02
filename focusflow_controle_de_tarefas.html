@@ -1,0 +1,3619 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Things 3 — Controle de Tarefas & Projetos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Segoe UI', 'sans-serif'],
+          },
+          colors: {
+            things: {
+              sidebar: '#F7F8FA',
+              sidebarHover: '#ECEEF2',
+              sidebarActive: '#E4E7EC',
+              bg: '#FFFFFF',
+              text: '#1D2129',
+              muted: '#868E96',
+              blue: '#1B88E5',
+              yellow: '#FFCC00',
+              pink: '#FF2D55',
+              teal: '#2BB39B',
+              khaki: '#C9B472',
+              area: '#3A9A8C',
+              border: '#E5E7EB'
+            }
+          },
+          boxShadow: {
+            'things-card': '0 4px 20px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04)',
+            'things-float': '0 16px 40px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06)'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #1D2129;
+      background-color: #FFFFFF;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.14);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 0, 0, 0.24);
+    }
+    .things-checkbox {
+      width: 17px;
+      height: 17px;
+      border-radius: 4.5px;
+      border: 1.5px solid #C5CAD3;
+      background: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .things-checkbox:hover {
+      border-color: #1B88E5;
+      background: #F4F9FF;
+    }
+    .things-checkbox.checked {
+      background: #1B88E5;
+      border-color: #1B88E5;
+    }
+    .progress-ring-arc {
+      transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .teux-line {
+      min-height: 36px;
+      border-bottom: 1px solid #ECEEF2;
+      display: flex;
+      align-items: center;
+    }
+    .teux-line-empty {
+      min-height: 36px;
+      border-bottom: 1px solid #F1F3F5;
+      transition: background-color 0.12s ease;
+    }
+    .teux-line-empty:hover {
+      background-color: #FAFBFC;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex select-none">
+
+  <!-- ======================================================================= -->
+  <!-- MODAL DE DETALHES & REORGANIZAÇÃO DE TAREFA (PAINEL AGENDA)             -->
+  <!-- ======================================================================= -->
+  <div id="agenda-task-modal" onclick="if(event.target===this) closeAgendaTaskModal()" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div onclick="event.stopPropagation()" id="agenda-task-modal-card" class="bg-white w-full max-w-[480px] rounded-2xl shadow-things-float border border-slate-200/90 overflow-hidden"></div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL DE DETALHES DO EVENTO (GOOGLE CALENDAR)                           -->
+  <!-- ======================================================================= -->
+  <div id="event-detail-modal" onclick="if(event.target===this) closeEventDetailModal()" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div onclick="event.stopPropagation()" class="bg-white w-full max-w-md rounded-2xl shadow-things-float border border-slate-200/90 overflow-hidden">
+      <div class="px-5 pt-4 pb-3 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <span class="w-3.5 h-3.5 rounded-sm bg-[#1A73E8] mt-1 shrink-0"></span>
+          <div class="min-w-0">
+            <h3 id="ev-detail-title" class="text-[16px] font-semibold text-[#1D2129] leading-snug">Título do Evento</h3>
+            <p id="ev-detail-datetime" class="text-[12.5px] text-[#5C6470] mt-0.5">Segunda-feira, 30 de nov · 09:30 – 10:00</p>
+          </div>
+        </div>
+        <button onclick="closeEventDetailModal()" title="Fechar" class="w-7 h-7 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] hover:text-[#1D2129] inline-flex items-center justify-center text-base leading-none shrink-0 cursor-pointer">×</button>
+      </div>
+
+      <div id="ev-detail-body" class="px-5 py-4 space-y-3.5 text-[13px] text-[#3C4043] max-h-[65vh] overflow-y-auto"></div>
+
+      <div id="ev-detail-footer" class="px-5 py-2.5 bg-[#F7F8FA] border-t border-slate-100 flex items-center justify-between text-[12px]"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL GOOGLE AGENDA (ETAPA 1: SOMENTE CALENDÁRIO)                       -->
+  <!-- ======================================================================= -->
+  <div id="google-sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-things-float border border-slate-200/90 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <h3 class="font-semibold text-[15px] text-[#1D2129]">Google Agenda (Etapa 1)</h3>
+        </div>
+        <button onclick="closeGoogleSyncModal()" class="text-slate-400 hover:text-slate-600 text-lg leading-none cursor-pointer">×</button>
+      </div>
+
+      <p class="text-[12.5px] text-[#5C6470] leading-relaxed">
+        Exiba os compromissos da sua <strong>Google Agenda</strong> no topo do <em>Today</em> e de cada dia no <em>Upcoming</em>, exatamente como no Things 3.
+      </p>
+
+      <!-- Opção 1: Sincronização Direta via Google OAuth Client ID -->
+      <div class="bg-[#F7F8FA] rounded-xl p-3.5 border border-[#E5E7EB]/80 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[12px] font-semibold text-[#1D2129]">1. Conexão Direta (Google Calendar API)</span>
+          <span id="google-oauth-status" class="text-[11px] font-medium text-[#868E96]">Desconectado</span>
+        </div>
+
+        <input
+          id="google-client-id-input"
+          type="text"
+          placeholder="Cole seu Google OAuth Client ID (ex: 12345...apps.googleusercontent.com)"
+          class="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 text-[12px] text-[#1D2129] focus:outline-none focus:border-[#1B88E5]"
+        />
+
+        <div class="flex items-center gap-2">
+          <button onclick="connectAndSyncGoogleCalendar()" class="flex-1 bg-[#1B88E5] hover:bg-[#1274C9] text-white text-[12.5px] font-semibold py-1.5 px-3 rounded-lg transition-colors cursor-pointer">
+            Conectar & Sincronizar Agenda
+          </button>
+          <button id="google-disconnect-btn" onclick="disconnectGoogle()" class="hidden text-[12px] text-red-500 hover:bg-red-50 px-2.5 py-1.5 rounded-lg cursor-pointer">
+            Desconectar
+          </button>
+        </div>
+      </div>
+
+      <!-- Opção 2: Fallback Offline / Sem Bloqueio Corporativo via Arquivo .ics -->
+      <div class="bg-[#F7F8FA] rounded-xl p-3.5 border border-[#E5E7EB]/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[12px] font-semibold text-[#1D2129]">2. Importar Arquivo .ics (Sem OAuth)</span>
+          <span id="ics-events-count" class="text-[11px] text-[#868E96]"></span>
+        </div>
+        <p class="text-[11.5px] text-[#868E96] leading-snug">
+          Exporte sua agenda no Google Calendar (Configurações → Exportar agenda) e carregue o arquivo <code>.ics</code> aqui:
+        </p>
+        <div class="flex items-center justify-between pt-1">
+          <label class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1B88E5] hover:bg-white px-2.5 py-1.5 rounded-lg border border-[#1B88E5]/25 cursor-pointer transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span>Carregar arquivo .ics</span>
+            <input type="file" accept=".ics" class="hidden" onchange="importICSFile(event)" />
+          </label>
+          <button onclick="clearCalendarEvents()" class="text-[11.5px] text-[#868E96] hover:text-red-500 cursor-pointer">Limpar eventos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SIDEBAR ESQUERDA (ESTILO THINGS 3 MACOS)                                -->
+  <!-- ======================================================================= -->
+  <aside id="sidebar" class="w-[208px] bg-[#F7F8FA] border-r border-[#E5E7EB]/80 flex flex-col justify-between shrink-0 transition-all duration-200">
+    <div class="p-2.5 overflow-y-auto flex-1 space-y-4">
+      <!-- Botão discreto para recolher/expandir a barra lateral -->
+      <div id="sidebar-toggle-row" class="flex items-center justify-end px-1 pt-0.5">
+        <button
+          onclick="toggleSidebarCompact()"
+          title="Recolher/Expandir barra lateral"
+          class="w-6 h-6 rounded-md text-[#868E96] hover:text-[#1D2129] hover:bg-[#ECEEF2] inline-flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <svg id="sidebar-collapse-icon" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Smart Lists -->
+      <nav class="space-y-0.5 text-[13px] font-medium">
+        <button onclick="selectView('inbox')" data-view="inbox" class="nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+              <rect x="2.5" y="3" width="15" height="14" rx="3" fill="#1B88E5"/>
+              <path d="M5.5 11.5H7.8L8.6 13.2H11.4L12.2 11.5H14.5V14.2C14.5 14.64 14.14 15 13.7 15H6.3C5.86 15 5.5 14.64 5.5 14.2V11.5Z" fill="white"/>
+              <path d="M6.5 6.5H13.5V9.8H11.5L10.8 11.2H9.2L8.5 9.8H6.5V6.5Z" fill="white" fill-opacity="0.9"/>
+            </svg>
+            <span class="sidebar-label">Inbox</span>
+          </span>
+          <span id="count-inbox" class="sidebar-label text-[11.5px] font-medium text-[#868E96]"></span>
+        </button>
+
+        <button onclick="selectView('today')" data-view="today" class="nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+              <path d="M10 1.8L12.45 6.85L18 7.62L13.95 11.5L14.95 17L10 14.35L5.05 17L6.05 11.5L2 7.62L7.55 6.85L10 1.8Z" fill="#FFCC00" stroke="#F5B800" stroke-width="0.6" stroke-linejoin="round"/>
+            </svg>
+            <span class="sidebar-label">Today</span>
+          </span>
+          <span id="count-today" class="sidebar-label text-[11.5px] font-medium text-[#868E96]"></span>
+        </button>
+
+        <button onclick="selectView('upcoming')" data-view="upcoming" class="nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+              <rect x="2.5" y="3.5" width="15" height="14" rx="2.5" fill="white" stroke="#FF2D55" stroke-width="1.6"/>
+              <path d="M2.5 7.5H17.5" stroke="#FF2D55" stroke-width="1.6"/>
+              <path d="M6.5 2V4.5M13.5 2V4.5" stroke="#FF2D55" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="7" cy="11" r="1" fill="#FF2D55"/>
+              <circle cx="10" cy="11" r="1" fill="#FF2D55"/>
+              <circle cx="13" cy="11" r="1" fill="#FF2D55"/>
+              <circle cx="7" cy="14" r="1" fill="#FF2D55"/>
+              <circle cx="10" cy="14" r="1" fill="#FF2D55"/>
+            </svg>
+            <span class="sidebar-label">Upcoming</span>
+          </span>
+          <span id="count-upcoming" class="sidebar-label text-[11.5px] font-medium text-[#868E96]"></span>
+        </button>
+
+        <button onclick="selectView('anytime')" data-view="anytime" class="nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+              <path d="M10 3L17 6.8L10 10.6L3 6.8L10 3Z" fill="#2BB39B"/>
+              <path d="M3 10.3L10 14.1L17 10.3" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3 13.6L10 17.4L17 13.6" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="sidebar-label">Anytime</span>
+          </span>
+          <span id="count-anytime" class="sidebar-label text-[11.5px] font-medium text-[#868E96]"></span>
+        </button>
+
+        <button onclick="selectView('someday')" data-view="someday" class="nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+              <rect x="2.5" y="4" width="15" height="3.2" rx="1" fill="#C9B472"/>
+              <path d="M3.8 8H16.2V15C16.2 15.83 15.53 16.5 14.7 16.5H5.3C4.47 16.5 3.8 15.83 3.8 15V8Z" fill="#C9B472"/>
+              <rect x="8" y="10.2" width="4" height="1.5" rx="0.75" fill="white"/>
+            </svg>
+            <span class="sidebar-label">Someday</span>
+          </span>
+          <span id="count-someday" class="sidebar-label text-[11.5px] font-medium text-[#868E96]"></span>
+        </button>
+      </nav>
+
+      <!-- Áreas de Responsabilidade & Projetos Hierárquicos -->
+      <div id="sidebar-areas-projects" class="space-y-3 pt-2 border-t border-[#E5E7EB]/70"></div>
+    </div>
+
+    <!-- Rodapé da Sidebar -->
+    <div class="p-2.5 border-t border-[#E5E7EB]/80 bg-[#F7F8FA] space-y-1.5 relative">
+      <div id="sidebar-footer-main" class="flex items-center justify-between">
+        <button onclick="toggleNewListMenu(event)" class="flex items-center gap-1.5 text-[12.5px] font-medium text-[#5C6470] hover:text-[#1D2129] px-2 py-1 rounded-md hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          <span class="text-base leading-none font-normal">+</span>
+          <span class="sidebar-label">New List</span>
+        </button>
+
+        <button onclick="selectView('logbook')" data-view="logbook" class="nav-item text-[12px] font-medium text-[#868E96] hover:text-[#1D2129] px-2 py-1 rounded-md hover:bg-[#ECEEF2] transition-colors cursor-pointer flex items-center gap-1" title="Logbook">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="3" fill="#34C759"/><path d="M6.5 10.2L8.9 12.6L13.8 7.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="sidebar-label">Logbook</span>
+        </button>
+      </div>
+
+      <!-- Indicador sutil de sincronização na nuvem -->
+      <div id="cloud-sync-pill" class="sidebar-label flex items-center justify-between px-2 py-1 rounded-md bg-white/80 border border-[#E5E7EB]/70 text-[10.5px] text-[#868E96]">
+        <span class="flex items-center gap-1.5">
+          <span id="cloud-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          <span id="cloud-sync-text">Conectando nuvem...</span>
+        </span>
+      </div>
+
+      <!-- Backup portátil JSON -->
+      <div id="sidebar-backup-row" class="flex items-center justify-between pt-1 border-t border-[#E5E7EB]/60 text-[11px] text-[#868E96]">
+        <button onclick="exportDataJSON()" class="hover:text-[#1D2129] px-1.5 py-0.5 rounded hover:bg-[#ECEEF2] transition-colors cursor-pointer">Exportar</button>
+        <label class="hover:text-[#1D2129] px-1.5 py-0.5 rounded hover:bg-[#ECEEF2] transition-colors cursor-pointer">
+          Importar
+          <input type="file" accept=".json" class="hidden" onchange="importDataJSON(event)" />
+        </label>
+      </div>
+
+      <!-- Popover de criação (+ New List) -->
+      <div id="new-list-popover" onclick="event.stopPropagation()" class="hidden absolute bottom-12 left-2.5 w-52 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-50 text-[12.5px]">
+        <button onclick="openCreateModal('project')" class="w-full px-3 py-2 text-left hover:bg-[#F7F8FA] flex items-start gap-2.5 cursor-pointer">
+          <span class="mt-0.5">${renderProgressRingSVG(0, 15)}</span>
+          <div>
+            <div class="font-semibold text-[#1D2129]">New Project</div>
+            <div class="text-[11px] text-[#868E96]">Define um objetivo com tarefas</div>
+          </div>
+        </button>
+        <div class="my-1 border-t border-slate-100"></div>
+        <button onclick="openCreateModal('area')" class="w-full px-3 py-2 text-left hover:bg-[#F7F8FA] flex items-start gap-2.5 cursor-pointer">
+          <svg class="w-4 h-4 text-[#3A9A8C] mt-0.5 shrink-0" viewBox="0 0 20 20" fill="none">
+            <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <div>
+            <div class="font-semibold text-[#1D2129]">New Area</div>
+            <div class="text-[11px] text-[#868E96]">Agrupa projetos e responsabilidades</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======================================================================= -->
+  <!-- ÁREA CENTRAL + PAINEL LATERAL DIREITO (GOOGLE AGENDA)                   -->
+  <!-- ======================================================================= -->
+  <div class="flex-1 flex flex-col bg-white min-w-0">
+
+    <!-- Barra superior discreta com filtros -->
+    <header class="h-11 px-6 flex items-center justify-between border-b border-transparent shrink-0">
+      <div class="flex items-center gap-2 text-[11.5px] font-medium text-[#868E96]">
+        <!-- Seletor compacto de Prioridades (estilo dropdown limpo) -->
+        <div id="priority-filter-wrapper" class="relative flex items-center gap-1">
+          <button
+            onclick="togglePriorityFilterPopover(event)"
+            class="px-2 py-0.5 rounded-md hover:bg-[#F7F8FA] text-[#5C6470] hover:text-[#1D2129] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <span id="priority-filter-dot" class="w-2 h-2 rounded-full bg-[#C5CAD3]"></span>
+            <span id="priority-filter-label">Prioridades</span>
+            <svg class="w-3 h-3 text-[#868E96]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <button
+            id="priority-filter-clear"
+            onclick="setPriorityFilter('all')"
+            title="Limpar filtro de prioridade"
+            class="hidden w-5 h-5 rounded-md hover:bg-[#ECEEF2] text-[#868E96] hover:text-[#1D2129] inline-flex items-center justify-center text-xs cursor-pointer"
+          >×</button>
+
+          <div id="priority-filter-popover" onclick="event.stopPropagation()" class="hidden absolute left-0 top-8 w-44 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-50 text-[12.5px]">
+            <button onclick="setPriorityFilter('all')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between text-[#5C6470] cursor-pointer">
+              <span>Todas as prioridades</span>
+            </button>
+            <div class="my-1 border-t border-slate-100"></div>
+            <button onclick="setPriorityFilter('P1')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer">
+              <span class="w-2 h-2 rounded-full bg-[#FF3B30]"></span><span>P1 · Urgente</span>
+            </button>
+            <button onclick="setPriorityFilter('P2')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer">
+              <span class="w-2 h-2 rounded-full bg-[#FF9500]"></span><span>P2 · Alta</span>
+            </button>
+            <button onclick="setPriorityFilter('P3')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer">
+              <span class="w-2 h-2 rounded-full bg-[#1B88E5]"></span><span>P3 · Média</span>
+            </button>
+            <button onclick="setPriorityFilter('P4')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer">
+              <span class="w-2 h-2 rounded-full bg-[#9AA1AC]"></span><span>P4 · Normal</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Seletor compacto de Projetos (Today / Upcoming / Anytime / Someday) -->
+        <div id="project-filter-wrapper" class="hidden relative flex items-center gap-1">
+          <button
+            onclick="toggleProjectFilterPopover(event)"
+            class="px-2 py-0.5 rounded-md hover:bg-[#F7F8FA] text-[#5C6470] hover:text-[#1D2129] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <svg class="w-3.5 h-3.5 text-[#3A9A8C]" viewBox="0 0 20 20" fill="none">
+              <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span id="project-filter-label" class="max-w-[140px] truncate">Projetos</span>
+            <svg class="w-3 h-3 text-[#868E96]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <button
+            id="project-filter-clear"
+            onclick="setProjectFilter('all')"
+            title="Limpar filtro de projeto"
+            class="hidden w-5 h-5 rounded-md hover:bg-[#ECEEF2] text-[#868E96] hover:text-[#1D2129] inline-flex items-center justify-center text-xs cursor-pointer"
+          >×</button>
+
+          <div id="project-filter-popover" class="hidden absolute left-0 top-8 w-64 max-h-72 overflow-y-auto overflow-x-hidden bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-50 text-[12.5px]"></div>
+        </div>
+      </div>
+
+      <!-- Caixa expansível do Quick Find (acionada pelo ícone 🔍 na barra inferior ou Ctrl+F) -->
+      <div class="flex items-center gap-2">
+        <div id="quick-find-box" class="hidden relative flex items-center">
+          <span class="absolute left-2.5 text-[#9AA1AC] text-xs pointer-events-none">⌕</span>
+          <input
+            id="quick-find-input"
+            type="text"
+            placeholder="Quick Find..."
+            oninput="handleQuickFind(this.value)"
+            onblur="if(!this.value.trim()){ closeQuickFindBar(); }"
+            class="w-52 bg-[#F7F8FA] focus:bg-white border border-[#1B88E5]/40 rounded-lg pl-7 pr-6 py-1 text-[12px] text-[#1D2129] placeholder-[#9AA1AC] focus:outline-none transition-all"
+          />
+          <button
+            onmousedown="event.preventDefault(); clearQuickFind();"
+            title="Fechar pesquisa"
+            class="absolute right-1.5 text-[#868E96] hover:text-[#1D2129] text-xs px-1 cursor-pointer"
+          >×</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Corpo dividido entre o Canvas de Tarefas (esquerda) e o Painel da Agenda (direita) -->
+    <div class="flex-1 flex min-h-0 overflow-hidden">
+      <!-- Canvas dinâmico de tarefas -->
+      <main id="main-canvas" class="flex-1 overflow-y-auto px-6 md:px-10 py-4"></main>
+
+      <!-- ===================================================================== -->
+      <!-- PAINEL LATERAL DIREITO: GOOGLE AGENDA                                 -->
+      <!-- ===================================================================== -->
+      <aside id="right-agenda-panel" class="w-[276px] bg-white border-l border-[#DADCE0] flex flex-col shrink-0">
+        <!-- Cabeçalho estilo Google Agenda -->
+        <div class="px-3.5 pt-3 pb-2.5 border-b border-[#DADCE0]">
+          <div class="flex items-center justify-between gap-1 mb-2.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#1A73E8] shrink-0"></span>
+              <span id="agenda-panel-month-title" class="text-[13px] font-medium text-[#3C4043] whitespace-nowrap">Novembro 2026</span>
+            </div>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button onclick="shiftAgendaPanelDate(-1)" title="Dia anterior" class="w-6 h-6 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] text-xs inline-flex items-center justify-center cursor-pointer">‹</button>
+              <button onclick="resetAgendaPanelDate()" class="px-2 py-0.5 rounded-full border border-[#DADCE0] hover:bg-[#F1F3F4] text-[11px] font-medium text-[#3C4043] cursor-pointer">Hoje</button>
+              <button onclick="shiftAgendaPanelDate(1)" title="Próximo dia" class="w-6 h-6 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] text-xs inline-flex items-center justify-center cursor-pointer">›</button>
+              <button onclick="openGoogleSyncModal()" title="Configurar Google Agenda" class="w-6 h-6 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] text-xs inline-flex items-center justify-center cursor-pointer">⚙</button>
+            </div>
+          </div>
+
+          <!-- Tira de dias da semana -->
+          <div id="agenda-panel-day-strip" class="grid grid-cols-5 gap-1 text-center"></div>
+
+          <!-- Filtro interno: Agenda Pessoal / Tarefas por Área -->
+          <div id="agenda-panel-filter-bar" class="mt-2.5 pt-2 border-t border-[#F1F3F4]"></div>
+        </div>
+
+        <!-- Lista de compromissos e tarefas agendadas do dia -->
+        <div id="right-agenda-timeline" class="flex-1 overflow-y-auto p-3 space-y-2 bg-white"></div>
+      </aside>
+    </div>
+
+    <!-- Barra inferior minimalista de 3 ícones (sem seta →) -->
+    <footer class="h-11 px-6 border-t border-[#E5E7EB]/70 bg-white flex items-center justify-center shrink-0">
+      <div class="w-full max-w-[300px] flex items-center justify-between text-[#5C6470]">
+        <!-- + Adicionar Tarefa -->
+        <button
+          onclick="openQuickEntryModal()"
+          title="Nova Tarefa (N)"
+          class="w-9 h-9 rounded-lg hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+
+        <!-- 🔍 Pesquisa Rápida (Quick Find) -->
+        <button
+          onclick="openQuickFindBar()"
+          title="Pesquisar (Quick Find)"
+          class="w-9 h-9 rounded-lg hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="6.5"/>
+            <path stroke-linecap="round" d="M16 16l4.5 4.5"/>
+          </svg>
+        </button>
+
+        <!-- 📅 Agenda (em último, alinhado com o painel direito) -->
+        <button
+          id="footer-agenda-btn"
+          onclick="toggleRightAgendaPanel()"
+          title="Abrir/Fechar Agenda"
+          class="relative w-9 h-9 rounded-lg hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <svg class="w-[19px] h-[19px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="17" rx="3"/>
+            <path d="M3 9h18M8 2v4M16 2v4" stroke-linecap="round"/>
+            <circle cx="8.5" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+            <circle cx="12" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+            <circle cx="15.5" cy="13.5" r="1" fill="currentColor" stroke="none"/>
+            <circle cx="8.5" cy="17" r="1" fill="currentColor" stroke="none"/>
+            <circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/>
+          </svg>
+          <span id="google-sync-dot" class="w-2 h-2 rounded-full bg-[#34C759] ring-2 ring-white absolute bottom-1.5 right-1.5"></span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL QUICK ENTRY (ESTILO OFICIAL THINGS 3)                             -->
+  <!-- ======================================================================= -->
+  <div id="quick-entry-modal" onclick="if(event.target===this) closeQuickEntryModal()" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div onclick="event.stopPropagation()" data-priority="P4" class="bg-white w-full max-w-[500px] rounded-2xl shadow-things-float border border-slate-200/90">
+      <div class="px-5 pt-5 pb-3.5 space-y-2.5 bg-white rounded-t-2xl">
+        <div class="flex items-start gap-3">
+          <span class="things-checkbox mt-1 pointer-events-none"></span>
+          <div class="flex-1 space-y-1">
+            <input
+              id="qe-title"
+              type="text"
+              placeholder="New To-Do"
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); saveQuickEntry(); }"
+              class="w-full text-[16px] font-medium text-[#1D2129] placeholder-[#B0B7C3] focus:outline-none"
+            />
+            <textarea
+              id="qe-notes"
+              rows="2"
+              placeholder="Notes"
+              class="w-full text-[13.5px] text-[#5C6470] placeholder-[#B0B7C3] focus:outline-none resize-none"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Checklist opcional -->
+        <div id="qe-checklist-area" class="hidden pl-7 space-y-1.5 pt-1">
+          <div id="qe-checklist-items" class="space-y-1"></div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full border border-[#C5CAD3]"></span>
+            <input
+              id="qe-checklist-input"
+              type="text"
+              placeholder="Add checklist item..."
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); addQeChecklistItem(); }"
+              class="w-full text-[12.5px] text-[#1D2129] placeholder-[#B0B7C3] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <!-- Linha de chips ativos + 4 ícones Things 3 -->
+        <div class="pt-2 flex items-center justify-between gap-2">
+          <div id="qe-active-badges" class="flex flex-wrap items-center gap-1.5 text-[11.5px] min-h-[22px]"></div>
+
+          <div class="flex items-center gap-1 text-[#868E96] relative">
+            <!-- 1. Calendário (When) -->
+            <div class="relative">
+              <button type="button" onclick="toggleQePopover(event, 'qe-when-popover')" title="When" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center cursor-pointer">
+                <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9h17M8 2.5v3M16 2.5v3" stroke-linecap="round"/></svg>
+              </button>
+              <div id="qe-when-popover" onclick="event.stopPropagation()" class="hidden absolute right-0 top-9 w-52 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-50 text-[12.5px]">
+                <button type="button" onclick="setQeWhenPreset('today')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="text-[#FFCC00]">★</span><span>Today</span></button>
+                <button type="button" onclick="setQeWhenPreset('evening')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="text-[#5E8CEB]">☾</span><span>This Evening</span></button>
+                <button type="button" onclick="setQeWhenPreset('tomorrow')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="text-[#FF2D55]">📅</span><span>Tomorrow</span></button>
+                <button type="button" onclick="setQeWhenPreset('someday')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="text-[#C9B472]">📦</span><span>Someday</span></button>
+                <div class="my-1 border-t border-slate-100"></div>
+                <div class="px-3 py-1">
+                  <input id="qe-when" type="date" onchange="handleQeWhenDateChange(this.value)" class="w-full text-[12px] text-[#1D2129] bg-[#F7F8FA] rounded-md px-2 py-1 focus:outline-none" />
+                </div>
+                <button type="button" onclick="setQeWhenPreset('clear')" class="w-full px-3 py-1 text-left text-[11.5px] text-[#868E96] hover:text-[#1D2129] cursor-pointer">Limpar data</button>
+              </div>
+            </div>
+
+            <!-- 2. Etiqueta (Prioridade) -->
+            <div class="relative">
+              <button type="button" onclick="toggleQePopover(event, 'qe-priority-popover')" title="Prioridade" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center cursor-pointer">
+                <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M3 3h7.586a2 2 0 011.414.586l7.414 7.414a2 2 0 010 2.828l-5.586 5.586a2 2 0 01-2.828 0L3.586 12A2 2 0 013 10.586V3z"/></svg>
+              </button>
+              <div id="qe-priority-popover" onclick="event.stopPropagation()" class="hidden absolute right-0 top-9 w-40 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-50 text-[12.5px]">
+                <button type="button" onclick="setQePriority('P1')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="w-2 h-2 rounded-full bg-[#FF3B30]"></span><span>P1 · Urgente</span></button>
+                <button type="button" onclick="setQePriority('P2')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="w-2 h-2 rounded-full bg-[#FF9500]"></span><span>P2 · Alta</span></button>
+                <button type="button" onclick="setQePriority('P3')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="w-2 h-2 rounded-full bg-[#1B88E5]"></span><span>P3 · Média</span></button>
+                <button type="button" onclick="setQePriority('P4')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer"><span class="w-2 h-2 rounded-full bg-[#9AA1AC]"></span><span>P4 · Normal</span></button>
+              </div>
+            </div>
+
+            <!-- 3. Checklist -->
+            <button type="button" onclick="toggleQeChecklist()" title="Checklist" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center cursor-pointer">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg>
+            </button>
+
+            <!-- 4. Bandeira (Deadline) -->
+            <div class="relative">
+              <button type="button" onclick="toggleQePopover(event, 'qe-deadline-popover')" title="Deadline" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center cursor-pointer">
+                <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h12l-2.5 4.5L17 13H5"/></svg>
+              </button>
+              <div id="qe-deadline-popover" onclick="event.stopPropagation()" class="hidden absolute right-0 top-9 w-48 bg-white rounded-xl shadow-things-float border border-slate-200/90 p-2.5 z-50 text-[12px] space-y-1.5">
+                <div class="font-semibold text-[#1D2129]">Deadline</div>
+                <input id="qe-deadline" type="date" onchange="updateQeVisualChips(); closeAllQePopovers();" class="w-full text-[12px] text-[#1D2129] bg-[#F7F8FA] rounded-md px-2 py-1 focus:outline-none" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rodapé integrado estilo Things 3 -->
+      <div class="bg-[#F2F3F7] border-t border-[#E5E7EB]/80 px-5 py-2.5 rounded-b-2xl flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="qe-dest-icon" class="inline-flex items-center justify-center shrink-0"></span>
+          <select id="qe-destination" onchange="handleQeDestinationChange()" class="bg-transparent text-[13px] font-semibold text-[#1D2129] focus:outline-none cursor-pointer truncate max-w-[230px]"></select>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeQuickEntryModal()" class="px-4 py-1.5 rounded-full bg-[#B4B7BF] hover:bg-[#9FA3AC] text-white text-[12.5px] font-semibold transition-colors cursor-pointer">Cancel</button>
+          <button type="button" onclick="saveQuickEntry()" class="px-4 py-1.5 rounded-full bg-[#2C82F6] hover:bg-[#1B72E4] text-white text-[12.5px] font-semibold transition-colors cursor-pointer">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL CRIAR PROJETO / ÁREA                                              -->
+  <!-- ======================================================================= -->
+  <div id="create-list-modal" onclick="if(event.target===this) closeCreateModal()" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div onclick="event.stopPropagation()" class="bg-white w-full max-w-sm rounded-2xl shadow-things-float border border-slate-200/90 p-5 space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span id="create-modal-icon"></span>
+        <h3 id="create-modal-title" class="text-[15px] font-semibold text-[#1D2129]">New Project</h3>
+      </div>
+
+      <div class="space-y-3">
+        <input
+          id="create-list-name"
+          type="text"
+          placeholder="Nome..."
+          onkeydown="if(event.key==='Enter'){ confirmCreateList(); }"
+          class="w-full bg-[#F7F8FA] focus:bg-white border border-[#E5E7EB] focus:border-[#1B88E5] rounded-xl px-3 py-2 text-[13.5px] text-[#1D2129] focus:outline-none"
+        />
+
+        <div id="create-project-area-wrapper" class="space-y-1">
+          <label class="text-[11.5px] font-medium text-[#868E96]">Área</label>
+          <select id="create-project-area" class="w-full bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl px-3 py-2 text-[13px] text-[#1D2129] focus:outline-none"></select>
+        </div>
+
+        <div id="create-project-deadline-wrapper" class="space-y-1">
+          <label class="text-[11.5px] font-medium text-[#868E96]">Deadline (opcional)</label>
+          <input id="create-project-deadline" type="date" class="w-full bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[13px] text-[#1D2129] focus:outline-none" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button onclick="closeCreateModal()" class="px-3.5 py-1.5 rounded-full bg-[#B4B7BF] hover:bg-[#9FA3AC] text-white text-[12.5px] font-semibold cursor-pointer">Cancel</button>
+        <button onclick="confirmCreateList()" class="px-4 py-1.5 rounded-full bg-[#2C82F6] hover:bg-[#1B72E4] text-white text-[12.5px] font-semibold cursor-pointer">Criar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MENUS DE CONTEXTO & MODAL DE CONFIRMAÇÃO DE EXCLUSÃO                    -->
+  <!-- ======================================================================= -->
+  <div id="area-context-menu" onclick="event.stopPropagation()" class="hidden fixed z-50 w-44 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 text-[12.5px]">
+    <button onclick="triggerDeleteAreaConfirm()" class="w-full px-3 py-1.5 text-left hover:bg-red-50 text-[#FF3B30] font-medium flex items-center gap-2 cursor-pointer">
+      <span>🗑</span><span>Excluir Área</span>
+    </button>
+  </div>
+
+  <div id="item-context-menu" onclick="event.stopPropagation()" class="hidden fixed z-50 w-44 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 text-[12.5px]">
+    <button id="item-context-delete-btn" class="w-full px-3 py-1.5 text-left hover:bg-red-50 text-[#FF3B30] font-medium flex items-center gap-2 cursor-pointer">
+      <span>🗑</span><span id="item-context-delete-label">Excluir</span>
+    </button>
+  </div>
+
+  <div id="delete-area-modal" onclick="if(event.target===this) closeDeleteAreaModal()" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/20 backdrop-blur-xs">
+    <div onclick="event.stopPropagation()" class="bg-white w-full max-w-sm rounded-2xl shadow-things-float border border-slate-200/90 p-5 space-y-4">
+      <h3 id="delete-confirm-title" class="text-[15px] font-semibold text-[#1D2129]">Confirmar exclusão?</h3>
+      <p id="delete-area-modal-desc" class="text-[12.5px] text-[#5C6470] leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button onclick="closeDeleteAreaModal()" class="px-3.5 py-1.5 rounded-full bg-[#B4B7BF] hover:bg-[#9FA3AC] text-white text-[12.5px] font-semibold cursor-pointer">Cancelar</button>
+        <button onclick="confirmDeleteArea()" class="px-4 py-1.5 rounded-full bg-[#FF3B30] hover:bg-[#D92D20] text-white text-[12.5px] font-semibold cursor-pointer">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    let cloudDb = null;
+    let cloudAuth = null;
+    let cloudUser = null;
+    let isApplyingRemoteSnapshot = false;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'focusflow-things3-app';
+
+    function setCloudStatusBadge(mode, text) {
+      const dot = document.getElementById('cloud-sync-dot');
+      const lbl = document.getElementById('cloud-sync-text');
+      if (lbl) lbl.textContent = text;
+      if (dot) {
+        dot.className = 'w-1.5 h-1.5 rounded-full ' + (
+          mode === 'ok' ? 'bg-[#34C759]' :
+          mode === 'sync' ? 'bg-[#1B88E5] animate-pulse' :
+          'bg-amber-400'
+        );
+      }
+    }
+
+    async function initCloudSync() {
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+        setCloudStatusBadge('local', 'Modo local ativo');
+        return;
+      }
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        cloudAuth = getAuth(app);
+        cloudDb = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(cloudAuth, __initial_auth_token);
+        } else {
+          await signInAnonymously(cloudAuth);
+        }
+
+        onAuthStateChanged(cloudAuth, (user) => {
+          if (!user) return;
+          cloudUser = user;
+          const workspaceRef = doc(cloudDb, 'artifacts', appId, 'users', user.uid, 'workspace', 'main');
+
+          onSnapshot(workspaceRef, (snap) => {
+            if (!snap.exists()) {
+              pushWorkspaceToCloud();
+              return;
+            }
+            const data = snap.data();
+            if (!data) return;
+            isApplyingRemoteSnapshot = true;
+            if (Array.isArray(data.areas)) state.areas = data.areas;
+            if (Array.isArray(data.projects)) state.projects = data.projects;
+            if (Array.isArray(data.tasks)) state.tasks = data.tasks;
+            if (Array.isArray(data.calendarEvents)) state.calendarEvents = data.calendarEvents;
+            isApplyingRemoteSnapshot = false;
+            setCloudStatusBadge('ok', 'Sincronizado na nuvem');
+            if (typeof renderAll === 'function') renderAll();
+          }, () => {
+            setCloudStatusBadge('local', 'Offline (salvo local)');
+          });
+        });
+      } catch (e) {
+        setCloudStatusBadge('local', 'Offline (salvo local)');
+      }
+    }
+
+    async function pushWorkspaceToCloud() {
+      if (!cloudDb || !cloudUser || isApplyingRemoteSnapshot) return;
+      try {
+        setCloudStatusBadge('sync', 'Salvando...');
+        const workspaceRef = doc(cloudDb, 'artifacts', appId, 'users', cloudUser.uid, 'workspace', 'main');
+        await setDoc(workspaceRef, {
+          areas: state.areas || [],
+          projects: state.projects || [],
+          tasks: state.tasks || [],
+          calendarEvents: state.calendarEvents || [],
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        setCloudStatusBadge('ok', 'Sincronizado na nuvem');
+      } catch (e) {
+        setCloudStatusBadge('local', 'Erro ao sincronizar');
+      }
+    }
+
+    window.__pushWorkspaceToCloud = pushWorkspaceToCloud;
+    initCloudSync();
+  </script>
+
+  <script>
+    // =========================================================================
+    // ESTADO GLOBAL & PERSISTÊNCIA LOCAL
+    // =========================================================================
+    const STORAGE_KEY = 'things3_workspace_v5';
+
+    const state = {
+      areas: [],
+      projects: [],
+      tasks: [],
+      calendarEvents: [],
+      currentView: 'today',
+      areaViewMode: 'overview',
+      upcomingViewMode: 'grid',
+      upcomingOffset: 0,
+      priorityFilter: 'all',
+      projectFilter: 'all',
+      searchQuery: '',
+      expandedTaskId: null,
+      expandedAnytimeProjects: {},
+      modalCreateType: 'project',
+      sidebarCompact: false,
+      rightAgendaOpen: true,
+      agendaPanelDate: null,
+      agendaPanelFilter: 'all',
+      googleClientId: '',
+      googleAccessToken: '',
+      googleLastSync: ''
+    };
+
+    let pendingDeleteAreaId = null;
+    let pendingDeleteProjectId = null;
+    let qeChecklistDraft = [];
+    let qeWhenMode = 'inbox';
+
+    // =========================================================================
+    // HELPERS DE DATA, FORMATAÇÃO E ESCAPE
+    // =========================================================================
+    function getLocalDateStr(offsetDays = 0) {
+      const now = new Date();
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatDisplayDate(dateStr) {
+      if (!dateStr) return '';
+      const today = getLocalDateStr(0);
+      const tomorrow = getLocalDateStr(1);
+      if (dateStr === today) return 'Today';
+      if (dateStr === tomorrow) return 'Tomorrow';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const month = dt.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+      return `${String(d).padStart(2, '0')} de ${month}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getPriorityDotColor(p) {
+      if (p === 'P1') return '#FF3B30';
+      if (p === 'P2') return '#FF9500';
+      if (p === 'P3') return '#1B88E5';
+      return '#9AA1AC';
+    }
+
+    function renderProgressRingSVG(pct, size = 16) {
+      const r = (size / 2) - 2;
+      const c = 2 * Math.PI * r;
+      const offset = c * (1 - Math.max(0, Math.min(1, pct || 0)));
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="shrink-0 -rotate-90">
+          <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#D1D5DB" stroke-width="1.6"/>
+          ${pct > 0 ? `<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#1B88E5" stroke-width="1.8" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" stroke-linecap="round" class="progress-ring-arc"/>` : ''}
+        </svg>
+      `;
+    }
+
+    function getProjectProgress(projectId) {
+      const all = state.tasks.filter(t => t.projectId === projectId);
+      if (all.length === 0) return 0;
+      const done = all.filter(t => t.completed).length;
+      return done / all.length;
+    }
+
+    // =========================================================================
+    // PERSISTÊNCIA & DADOS INICIAIS (SEM SOBRESCREVER DADOS DO USUÁRIO)
+    // =========================================================================
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          areas: state.areas,
+          projects: state.projects,
+          tasks: state.tasks,
+          calendarEvents: state.calendarEvents,
+          currentView: state.currentView,
+          areaViewMode: state.areaViewMode,
+          upcomingViewMode: state.upcomingViewMode,
+          sidebarCompact: state.sidebarCompact,
+          rightAgendaOpen: state.rightAgendaOpen,
+          agendaPanelFilter: state.agendaPanelFilter,
+          googleClientId: state.googleClientId
+        }));
+      } catch (e) {}
+      if (typeof window.__pushWorkspaceToCloud === 'function') {
+        window.__pushWorkspaceToCloud();
+      }
+    }
+
+    function seedInitialDemoWorkspace() {
+      const todayStr = getLocalDateStr(0);
+      const tomorrowStr = getLocalDateStr(1);
+      const day2Str = getLocalDateStr(2);
+      const day3Str = getLocalDateStr(3);
+
+      state.areas = [
+        { id: 'area_work', name: 'Work' },
+        { id: 'area_personal', name: 'Personal' }
+      ];
+
+      state.projects = [
+        { id: 'proj_launch', name: 'Lançamento Produto Q4', areaId: 'area_work', deadline: day3Str, notes: 'Checklist final de go-to-market e alinhamento com stakeholders.' },
+        { id: 'proj_onboarding', name: 'Onboarding Novo Time', areaId: 'area_work', deadline: '', notes: 'Trilha de integração das primeiras 2 semanas.' },
+        { id: 'proj_italy', name: 'Viagem para Itália', areaId: 'area_personal', deadline: '', notes: 'Roteiro Roma, Florença e Milão.' },
+        { id: 'proj_office', name: 'Organizar Escritório', areaId: 'area_personal', deadline: '', notes: '' }
+      ];
+
+      state.tasks = [
+        { id: 't_in1', title: 'Revisar proposta de parceria comercial', notes: '', date: '', evening: false, someday: false, anytime: false, projectId: '', areaId: '', priority: 'P2', deadline: '', checklist: [], completed: false },
+        { id: 't_in2', title: 'Pesquisar suporte articulado para monitor', notes: '', date: '', evening: false, someday: false, anytime: false, projectId: '', areaId: '', priority: 'P4', deadline: '', checklist: [], completed: false },
+        { id: 't_td1', title: 'Finalizar apresentação executiva de resultados', notes: 'Incluir métricas de retenção e plano de ação.', date: todayStr, evening: false, someday: false, anytime: true, projectId: 'proj_launch', areaId: 'area_work', priority: 'P1', deadline: todayStr, checklist: [{ id: 'c1', text: 'Revisar slide de KPIs', done: true }, { id: 'c2', text: 'Exportar PDF final', done: false }], completed: false },
+        { id: 't_td2', title: 'Confirmar horários da call com parceiros', notes: '', date: todayStr, evening: false, someday: false, anytime: true, projectId: 'proj_onboarding', areaId: 'area_work', priority: 'P2', deadline: '', checklist: [], completed: false },
+        { id: 't_ev1', title: 'Separar documentos para renovação do passaporte', notes: '', date: todayStr, evening: true, someday: false, anytime: true, projectId: 'proj_italy', areaId: 'area_personal', priority: 'P3', deadline: '', checklist: [], completed: false },
+        { id: 't_up1', title: 'Publicar página de pré-cadastro', notes: '', date: tomorrowStr, evening: false, someday: false, anytime: true, projectId: 'proj_launch', areaId: 'area_work', priority: 'P1', deadline: '', checklist: [], completed: false },
+        { id: 't_up2', title: 'Reservar bilhetes de trem Florença → Milão', notes: '', date: tomorrowStr, evening: false, someday: false, anytime: true, projectId: 'proj_italy', areaId: 'area_personal', priority: 'P3', deadline: '', checklist: [], completed: false },
+        { id: 't_up3', title: 'Preparar pauta da retrospectiva quinzenal', notes: '', date: day2Str, evening: false, someday: false, anytime: true, projectId: 'proj_onboarding', areaId: 'area_work', priority: 'P4', deadline: '', checklist: [], completed: false },
+        { id: 't_up4', title: 'Comprar organizador de cabos para mesa', notes: '', date: day3Str, evening: false, someday: false, anytime: true, projectId: 'proj_office', areaId: 'area_personal', priority: 'P4', deadline: '', checklist: [], completed: false },
+        { id: 't_any1', title: 'Documentar guia de estilo de componentes', notes: '', date: '', evening: false, someday: false, anytime: true, projectId: 'proj_launch', areaId: 'area_work', priority: 'P3', deadline: '', checklist: [], completed: false },
+        { id: 't_some1', title: 'Fazer curso de fotografia analógica', notes: '', date: '', evening: false, someday: true, anytime: false, projectId: '', areaId: 'area_personal', priority: 'P4', deadline: '', checklist: [], completed: false },
+        { id: 't_done1', title: 'Definir cronograma macro do trimestre', notes: '', date: todayStr, evening: false, someday: false, anytime: true, projectId: 'proj_launch', areaId: 'area_work', priority: 'P2', deadline: '', checklist: [], completed: true, completedAt: new Date().toISOString() }
+      ];
+
+      state.calendarEvents = [
+        { id: 'ev_1', title: 'Daily Sync · Produto', date: todayStr, time: '09:30', endTime: '10:00', location: 'Google Meet', description: 'Alinhamento diário de entregas e bloqueios da sprint.', meetLink: 'https://meet.google.com/abc-defg-hij', calendarName: 'Google Calendar', attendees: ['Ana Silva', 'Bruno Costa'] },
+        { id: 'ev_2', title: 'Almoço com Lucas', date: todayStr, time: '12:30', endTime: '13:30', location: 'Restaurante Bistrô Central', description: 'Conversa sobre planejamento Q4.', meetLink: '', calendarName: 'Agenda Pessoal', attendees: ['Lucas Almeida'] },
+        { id: 'ev_3', title: 'Review de Design Q4', date: todayStr, time: '16:00', endTime: '17:00', location: 'Sala de Reunião 2 / Meet', description: 'Validação dos fluxos finais antes do lançamento.', meetLink: 'https://meet.google.com/xyz-uvwx-klm', calendarName: 'Google Calendar', attendees: ['Carla Mendes', 'Diego Rocha'] },
+        { id: 'ev_4', title: '1:1 Estratégico', date: tomorrowStr, time: '10:00', endTime: '10:45', location: 'Google Meet', description: 'Revisão de metas individuais.', meetLink: 'https://meet.google.com/mno-pqrs-tuv', calendarName: 'Google Calendar', attendees: [] }
+      ];
+    }
+
+    function loadState() {
+      let hasSaved = false;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            hasSaved = true;
+            if (Array.isArray(parsed.areas)) state.areas = parsed.areas;
+            if (Array.isArray(parsed.projects)) state.projects = parsed.projects;
+            if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks;
+            if (Array.isArray(parsed.calendarEvents)) state.calendarEvents = parsed.calendarEvents;
+            if (parsed.currentView) state.currentView = parsed.currentView;
+            if (parsed.areaViewMode) state.areaViewMode = parsed.areaViewMode;
+            if (parsed.upcomingViewMode) state.upcomingViewMode = parsed.upcomingViewMode;
+            if (typeof parsed.sidebarCompact === 'boolean') state.sidebarCompact = parsed.sidebarCompact;
+            if (typeof parsed.rightAgendaOpen === 'boolean') state.rightAgendaOpen = parsed.rightAgendaOpen;
+            if (parsed.agendaPanelFilter) state.agendaPanelFilter = parsed.agendaPanelFilter;
+            if (parsed.googleClientId) state.googleClientId = parsed.googleClientId;
+          }
+        }
+      } catch (e) {}
+
+      if (!hasSaved && state.areas.length === 0 && state.projects.length === 0 && state.tasks.length === 0) {
+        seedInitialDemoWorkspace();
+        saveState();
+      }
+    }
+
+    // =========================================================================
+    // SELETORES DE TAREFAS, FILTROS E NAVEGAÇÃO DA SIDEBAR
+    // =========================================================================
+    function getInboxTasks() {
+      return state.tasks.filter(t => !t.completed && !t.projectId && !t.areaId && !t.date && !t.someday && !t.anytime);
+    }
+
+    function getTodayTasks() {
+      const todayStr = getLocalDateStr(0);
+      return state.tasks.filter(t => !t.completed && !t.someday && t.date === todayStr);
+    }
+
+    function getUpcomingTasks() {
+      const todayStr = getLocalDateStr(0);
+      return state.tasks.filter(t => !t.completed && !t.someday && t.date && t.date > todayStr);
+    }
+
+    function getAnytimeTasks() {
+      return state.tasks.filter(t => !t.completed && !t.someday && (t.anytime || t.projectId || t.areaId || t.date));
+    }
+
+    function getSomedayTasks() {
+      return state.tasks.filter(t => !t.completed && t.someday);
+    }
+
+    function applyActiveFilters(list) {
+      let res = list;
+      if (state.priorityFilter && state.priorityFilter !== 'all') {
+        res = res.filter(t => (t.priority || 'P4') === state.priorityFilter);
+      }
+      if (state.projectFilter && state.projectFilter !== 'all') {
+        if (state.projectFilter.startsWith('area:')) {
+          const aId = state.projectFilter.split(':')[1];
+          const aProjIds = new Set(state.projects.filter(p => p.areaId === aId).map(p => p.id));
+          res = res.filter(t => t.areaId === aId || (t.projectId && aProjIds.has(t.projectId)));
+        } else if (state.projectFilter.startsWith('project:')) {
+          const pId = state.projectFilter.split(':')[1];
+          res = res.filter(t => t.projectId === pId);
+        }
+      }
+      if (state.searchQuery && state.searchQuery.trim()) {
+        const q = state.searchQuery.trim().toLowerCase();
+        res = res.filter(t =>
+          (t.title || '').toLowerCase().includes(q) ||
+          (t.notes || '').toLowerCase().includes(q)
+        );
+      }
+      return res;
+    }
+
+    function selectView(view) {
+      state.currentView = view;
+      state.expandedTaskId = null;
+      saveState();
+      renderAll();
+    }
+
+    function toggleSidebarCompact() {
+      state.sidebarCompact = !state.sidebarCompact;
+      saveState();
+      renderSidebar();
+    }
+
+    function renderTopFilterBars() {
+      // Atualizar botão de Prioridades
+      const pDot = document.getElementById('priority-filter-dot');
+      const pLabel = document.getElementById('priority-filter-label');
+      const pClear = document.getElementById('priority-filter-clear');
+      if (pDot && pLabel && pClear) {
+        if (state.priorityFilter && state.priorityFilter !== 'all') {
+          pDot.style.backgroundColor = getPriorityDotColor(state.priorityFilter);
+          pLabel.textContent = state.priorityFilter;
+          pClear.classList.remove('hidden');
+        } else {
+          pDot.style.backgroundColor = '#C5CAD3';
+          pLabel.textContent = 'Prioridades';
+          pClear.classList.add('hidden');
+        }
+      }
+
+      // Atualizar botão de Projetos (exibido nas Smart Lists principais)
+      const projWrap = document.getElementById('project-filter-wrapper');
+      const projLabel = document.getElementById('project-filter-label');
+      const projClear = document.getElementById('project-filter-clear');
+      const projPop = document.getElementById('project-filter-popover');
+
+      const showProjFilter = ['today', 'upcoming', 'anytime', 'someday'].includes(state.currentView);
+      if (projWrap) {
+        projWrap.classList.toggle('hidden', !showProjFilter);
+      }
+
+      if (projLabel && projClear) {
+        if (state.projectFilter && state.projectFilter !== 'all') {
+          let lbl = 'Projetos';
+          if (state.projectFilter.startsWith('area:')) {
+            const a = state.areas.find(x => x.id === state.projectFilter.split(':')[1]);
+            if (a) lbl = a.name;
+          } else if (state.projectFilter.startsWith('project:')) {
+            const p = state.projects.find(x => x.id === state.projectFilter.split(':')[1]);
+            if (p) lbl = p.name;
+          }
+          projLabel.textContent = lbl;
+          projClear.classList.remove('hidden');
+        } else {
+          projLabel.textContent = 'Projetos';
+          projClear.classList.add('hidden');
+        }
+      }
+
+      if (projPop) {
+        const looseProjects = state.projects.filter(p => !p.areaId);
+        projPop.innerHTML = `
+          <button onclick="setProjectFilter('all')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between text-[#5C6470] cursor-pointer">
+            <span>Todos os projetos</span>
+            ${state.projectFilter === 'all' ? '<span>✓</span>' : ''}
+          </button>
+          ${state.areas.length > 0 || looseProjects.length > 0 ? `<div class="my-1 border-t border-slate-100"></div>` : ''}
+          ${state.areas.map(a => {
+            const aProjs = state.projects.filter(p => p.areaId === a.id);
+            return `
+              <button onclick="setProjectFilter('area:${a.id}')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 font-semibold text-[#1D2129] cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-[#3A9A8C] shrink-0" viewBox="0 0 20 20" fill="none">
+                  <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                  <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                <span class="truncate">${escapeHtml(a.name)}</span>
+              </button>
+              ${aProjs.map(p => `
+                <button onclick="setProjectFilter('project:${p.id}')" class="w-full pl-7 pr-3 py-1 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#5C6470] cursor-pointer">
+                  ${renderProgressRingSVG(getProjectProgress(p.id), 13)}
+                  <span class="truncate">${escapeHtml(p.name)}</span>
+                </button>
+              `).join('')}
+            `;
+          }).join('')}
+          ${looseProjects.map(p => `
+            <button onclick="setProjectFilter('project:${p.id}')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#1D2129] cursor-pointer">
+              ${renderProgressRingSVG(getProjectProgress(p.id), 14)}
+              <span class="truncate">${escapeHtml(p.name)}</span>
+            </button>
+          `).join('')}
+        `;
+      }
+    }
+
+    function renderSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const collapseIcon = document.getElementById('sidebar-collapse-icon');
+      if (sidebar) {
+        sidebar.style.width = state.sidebarCompact ? '56px' : '208px';
+        sidebar.querySelectorAll('.sidebar-label').forEach(el => {
+          el.classList.toggle('hidden', state.sidebarCompact);
+        });
+      }
+      if (collapseIcon) {
+        collapseIcon.style.transform = state.sidebarCompact ? 'rotate(180deg)' : 'rotate(0deg)';
+      }
+
+      // Contadores das Smart Lists
+      const counts = {
+        inbox: getInboxTasks().length,
+        today: getTodayTasks().length,
+        upcoming: getUpcomingTasks().length,
+        anytime: getAnytimeTasks().length,
+        someday: getSomedayTasks().length
+      };
+      Object.entries(counts).forEach(([k, val]) => {
+        const el = document.getElementById(`count-${k}`);
+        if (el) el.textContent = val > 0 ? val : '';
+      });
+
+      // Destaque ativo nos itens da navegação
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isActive = btn.dataset.view === state.currentView;
+        btn.classList.toggle('bg-[#E4E7EC]', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+      });
+
+      // Renderizar Áreas e Projetos hierárquicos
+      const treeEl = document.getElementById('sidebar-areas-projects');
+      if (!treeEl) return;
+
+      const looseProjects = state.projects.filter(p => !p.areaId);
+
+      treeEl.innerHTML = `
+        ${state.areas.map(area => {
+          const aProjs = state.projects.filter(p => p.areaId === area.id);
+          const isAreaActive = state.currentView === `area:${area.id}`;
+          return `
+            <div class="space-y-0.5">
+              <button
+                onclick="selectView('area:${area.id}')"
+                oncontextmenu="openAreaContextMenu(event, '${area.id}')"
+                class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[13px] font-bold text-[#1D2129] hover:bg-[#ECEEF2] transition-colors cursor-pointer ${isAreaActive ? 'bg-[#E4E7EC]' : ''}"
+              >
+                <svg class="w-4 h-4 text-[#3A9A8C] shrink-0" viewBox="0 0 20 20" fill="none">
+                  <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                  <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                <span class="sidebar-label truncate">${escapeHtml(area.name)}</span>
+              </button>
+
+              <div class="space-y-0.5">
+                ${aProjs.map(proj => {
+                  const isProjActive = state.currentView === `project:${proj.id}`;
+                  const openCount = state.tasks.filter(t => !t.completed && t.projectId === proj.id).length;
+                  return `
+                    <button
+                      onclick="selectView('project:${proj.id}')"
+                      oncontextmenu="openItemContextMenu(event, 'project', '${proj.id}')"
+                      class="w-full flex items-center justify-between pl-4 pr-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[#1D2129] hover:bg-[#ECEEF2] transition-colors cursor-pointer ${isProjActive ? 'bg-[#E4E7EC] font-semibold' : ''}"
+                    >
+                      <span class="flex items-center gap-2 min-w-0">
+                        ${renderProgressRingSVG(getProjectProgress(proj.id), 15)}
+                        <span class="sidebar-label truncate">${escapeHtml(proj.name)}</span>
+                      </span>
+                      <span class="sidebar-label text-[11px] text-[#868E96] shrink-0">${openCount > 0 ? openCount : ''}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        ${looseProjects.length > 0 ? `
+          <div class="space-y-0.5 pt-1">
+            ${looseProjects.map(proj => {
+              const isProjActive = state.currentView === `project:${proj.id}`;
+              const openCount = state.tasks.filter(t => !t.completed && t.projectId === proj.id).length;
+              return `
+                <button
+                  onclick="selectView('project:${proj.id}')"
+                  oncontextmenu="openItemContextMenu(event, 'project', '${proj.id}')"
+                  class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[#1D2129] hover:bg-[#ECEEF2] transition-colors cursor-pointer ${isProjActive ? 'bg-[#E4E7EC] font-semibold' : ''}"
+                >
+                  <span class="flex items-center gap-2 min-w-0">
+                    ${renderProgressRingSVG(getProjectProgress(proj.id), 15)}
+                    <span class="sidebar-label truncate">${escapeHtml(proj.name)}</span>
+                  </span>
+                  <span class="sidebar-label text-[11px] text-[#868E96] shrink-0">${openCount > 0 ? openCount : ''}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function togglePriorityFilterPopover(e) {
+      e.stopPropagation();
+      const pop = document.getElementById('priority-filter-popover');
+      if (pop) pop.classList.toggle('hidden');
+    }
+
+    function setPriorityFilter(val) {
+      state.priorityFilter = val;
+      const pop = document.getElementById('priority-filter-popover');
+      if (pop) pop.classList.add('hidden');
+      renderAll();
+    }
+
+    function toggleProjectFilterPopover(e) {
+      e.stopPropagation();
+      const pop = document.getElementById('project-filter-popover');
+      if (pop) pop.classList.toggle('hidden');
+    }
+
+    function setProjectFilter(val) {
+      state.projectFilter = val;
+      const pop = document.getElementById('project-filter-popover');
+      if (pop) pop.classList.add('hidden');
+      renderAll();
+    }
+
+    function openQuickFindBar() {
+      const box = document.getElementById('quick-find-box');
+      const input = document.getElementById('quick-find-input');
+      if (box && input) {
+        box.classList.remove('hidden');
+        input.focus();
+      }
+    }
+
+    function closeQuickFindBar() {
+      const box = document.getElementById('quick-find-box');
+      if (box) box.classList.add('hidden');
+    }
+
+    function handleQuickFind(val) {
+      state.searchQuery = val;
+      renderMainCanvas();
+    }
+
+    function clearQuickFind() {
+      state.searchQuery = '';
+      const input = document.getElementById('quick-find-input');
+      if (input) input.value = '';
+      closeQuickFindBar();
+      renderMainCanvas();
+    }
+
+    // =========================================================================
+    // CRIAÇÃO DE ÁREAS, PROJETOS E TAREFAS (QUICK ENTRY)
+    // =========================================================================
+    function toggleNewListMenu(e) {
+      e.stopPropagation();
+      const pop = document.getElementById('new-list-popover');
+      if (pop) pop.classList.toggle('hidden');
+    }
+
+    function openCreateModal(type, preselectedAreaId = '') {
+      state.modalCreateType = type;
+      const pop = document.getElementById('new-list-popover');
+      if (pop) pop.classList.add('hidden');
+
+      const modal = document.getElementById('create-list-modal');
+      const titleEl = document.getElementById('create-modal-title');
+      const iconEl = document.getElementById('create-modal-icon');
+      const areaWrap = document.getElementById('create-project-area-wrapper');
+      const deadWrap = document.getElementById('create-project-deadline-wrapper');
+      const nameInput = document.getElementById('create-list-name');
+
+      if (type === 'area') {
+        titleEl.textContent = 'New Area';
+        iconEl.innerHTML = `
+          <svg class="w-5 h-5 text-[#3A9A8C]" viewBox="0 0 20 20" fill="none">
+            <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        `;
+        areaWrap.classList.add('hidden');
+        deadWrap.classList.add('hidden');
+      } else {
+        titleEl.textContent = 'New Project';
+        iconEl.innerHTML = renderProgressRingSVG(0, 18);
+        areaWrap.classList.remove('hidden');
+        deadWrap.classList.remove('hidden');
+        const sel = document.getElementById('create-project-area');
+        sel.innerHTML = `<option value="">Sem Área (Avulso)</option>` +
+          state.areas.map(a => `<option value="${a.id}" ${a.id === preselectedAreaId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+      }
+
+      nameInput.value = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => nameInput.focus(), 30);
+    }
+
+    function closeCreateModal() {
+      const modal = document.getElementById('create-list-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmCreateList() {
+      const name = document.getElementById('create-list-name').value.trim();
+      if (!name) return;
+      if (state.modalCreateType === 'area') {
+        const newArea = { id: 'area_' + Date.now(), name };
+        state.areas.push(newArea);
+        state.currentView = `area:${newArea.id}`;
+      } else {
+        const areaId = document.getElementById('create-project-area').value || '';
+        const deadline = document.getElementById('create-project-deadline').value || '';
+        const newProj = { id: 'proj_' + Date.now(), name, areaId, deadline, notes: '' };
+        state.projects.push(newProj);
+        state.currentView = `project:${newProj.id}`;
+      }
+      saveState();
+      closeCreateModal();
+      renderAll();
+    }
+
+    function openQuickEntryModal(opts = {}) {
+      const modal = document.getElementById('quick-entry-modal');
+      if (!modal) return;
+      document.getElementById('qe-title').value = '';
+      document.getElementById('qe-notes').value = '';
+      document.getElementById('qe-when').value = '';
+      document.getElementById('qe-deadline').value = '';
+      qeChecklistDraft = [];
+      document.getElementById('qe-checklist-items').innerHTML = '';
+      document.getElementById('qe-checklist-area').classList.add('hidden');
+      modal.dataset.priority = 'P4';
+
+      // Popular seletor unificado de destino
+      const destSel = document.getElementById('qe-destination');
+      let optionsHtml = `
+        <option value="inbox">Inbox</option>
+        <option value="today">Today</option>
+        <option value="evening">This Evening</option>
+        <option value="upcoming">Upcoming</option>
+        <option value="anytime">Anytime</option>
+        <option value="someday">Someday</option>
+      `;
+      if (state.areas.length > 0 || state.projects.length > 0) {
+        optionsHtml += `<optgroup label="Áreas & Projetos">`;
+        state.areas.forEach(a => {
+          optionsHtml += `<option value="area:${a.id}">${escapeHtml(a.name)}</option>`;
+        });
+        state.projects.forEach(p => {
+          optionsHtml += `<option value="project:${p.id}">${escapeHtml(p.name)}</option>`;
+        });
+        optionsHtml += `</optgroup>`;
+      }
+      destSel.innerHTML = optionsHtml;
+
+      // Definir destino inicial inteligente conforme contexto atual
+      let defaultDest = 'inbox';
+      if (opts.projectId) defaultDest = `project:${opts.projectId}`;
+      else if (opts.areaId) defaultDest = `area:${opts.areaId}`;
+      else if (state.currentView === 'today') defaultDest = 'today';
+      else if (state.currentView === 'upcoming') defaultDest = 'upcoming';
+      else if (state.currentView === 'anytime') defaultDest = 'anytime';
+      else if (state.currentView === 'someday') defaultDest = 'someday';
+      else if (state.currentView.startsWith('project:')) defaultDest = state.currentView;
+      else if (state.currentView.startsWith('area:')) defaultDest = state.currentView;
+
+      destSel.value = defaultDest;
+      handleQeDestinationChange();
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('qe-title').focus(), 30);
+    }
+
+    function closeQuickEntryModal() {
+      const modal = document.getElementById('quick-entry-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      closeAllQePopovers();
+    }
+
+    function toggleQePopover(e, id) {
+      e.stopPropagation();
+      const target = document.getElementById(id);
+      const isHidden = target ? target.classList.contains('hidden') : true;
+      closeAllQePopovers();
+      if (target && isHidden) target.classList.remove('hidden');
+    }
+
+    function closeAllQePopovers() {
+      ['qe-when-popover', 'qe-priority-popover', 'qe-deadline-popover'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function handleQeDestinationChange() {
+      const dest = document.getElementById('qe-destination').value;
+      const whenInput = document.getElementById('qe-when');
+      const iconEl = document.getElementById('qe-dest-icon');
+
+      if (dest === 'today') {
+        whenInput.value = getLocalDateStr(0);
+        qeWhenMode = 'today';
+      } else if (dest === 'evening') {
+        whenInput.value = getLocalDateStr(0);
+        qeWhenMode = 'evening';
+      } else if (dest === 'upcoming') {
+        whenInput.value = getLocalDateStr(1);
+        qeWhenMode = 'upcoming';
+      } else if (dest === 'someday') {
+        whenInput.value = '';
+        qeWhenMode = 'someday';
+      } else {
+        whenInput.value = '';
+        qeWhenMode = dest;
+      }
+
+      if (iconEl) {
+        if (dest === 'today') iconEl.innerHTML = `<span class="text-[#FFCC00] text-sm">★</span>`;
+        else if (dest === 'evening') iconEl.innerHTML = `<span class="text-[#5E8CEB] text-sm">☾</span>`;
+        else if (dest === 'upcoming') iconEl.innerHTML = `<span class="text-[#FF2D55] text-xs">📅</span>`;
+        else if (dest === 'anytime') iconEl.innerHTML = `<span class="text-[#2BB39B] text-xs">❖</span>`;
+        else if (dest === 'someday') iconEl.innerHTML = `<span class="text-[#C9B472] text-xs">📦</span>`;
+        else if (dest.startsWith('area:')) {
+          iconEl.innerHTML = `
+            <svg class="w-4 h-4 text-[#3A9A8C]" viewBox="0 0 20 20" fill="none">
+              <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          `;
+        } else if (dest.startsWith('project:')) {
+          const pId = dest.split(':')[1];
+          iconEl.innerHTML = renderProgressRingSVG(getProjectProgress(pId), 15);
+        } else {
+          iconEl.innerHTML = `
+            <svg class="w-4 h-4" viewBox="0 0 20 20" fill="none">
+              <rect x="2.5" y="3" width="15" height="14" rx="3" fill="#1B88E5"/>
+              <path d="M5.5 11.5H7.8L8.6 13.2H11.4L12.2 11.5H14.5V14.2C14.5 14.64 14.14 15 13.7 15H6.3C5.86 15 5.5 14.64 5.5 14.2V11.5Z" fill="white"/>
+              <path d="M6.5 6.5H13.5V9.8H11.5L10.8 11.2H9.2L8.5 9.8H6.5V6.5Z" fill="white" fill-opacity="0.9"/>
+            </svg>
+          `;
+        }
+      }
+      updateQeVisualChips();
+    }
+
+    function setQeWhenPreset(preset) {
+      const whenInput = document.getElementById('qe-when');
+      if (preset === 'today') {
+        whenInput.value = getLocalDateStr(0);
+        qeWhenMode = 'today';
+      } else if (preset === 'evening') {
+        whenInput.value = getLocalDateStr(0);
+        qeWhenMode = 'evening';
+      } else if (preset === 'tomorrow') {
+        whenInput.value = getLocalDateStr(1);
+        qeWhenMode = 'upcoming';
+      } else if (preset === 'someday') {
+        whenInput.value = '';
+        qeWhenMode = 'someday';
+      } else if (preset === 'clear') {
+        whenInput.value = '';
+        qeWhenMode = 'clear';
+      }
+      closeAllQePopovers();
+      updateQeVisualChips();
+    }
+
+    function handleQeWhenDateChange(val) {
+      if (val === getLocalDateStr(0)) qeWhenMode = 'today';
+      else if (val) qeWhenMode = 'upcoming';
+      else qeWhenMode = 'clear';
+      closeAllQePopovers();
+      updateQeVisualChips();
+    }
+
+    function setQePriority(p) {
+      const modal = document.getElementById('quick-entry-modal');
+      if (modal) modal.dataset.priority = p;
+      closeAllQePopovers();
+      updateQeVisualChips();
+    }
+
+    function toggleQeChecklist() {
+      const area = document.getElementById('qe-checklist-area');
+      if (!area) return;
+      area.classList.toggle('hidden');
+      if (!area.classList.contains('hidden')) {
+        document.getElementById('qe-checklist-input').focus();
+      }
+    }
+
+    function addQeChecklistItem() {
+      const inp = document.getElementById('qe-checklist-input');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      qeChecklistDraft.push({ id: 'chk_' + Date.now() + Math.random(), text: txt, done: false });
+      inp.value = '';
+      renderQeChecklistDraft();
+    }
+
+    function renderQeChecklistDraft() {
+      const box = document.getElementById('qe-checklist-items');
+      if (!box) return;
+      box.innerHTML = qeChecklistDraft.map((item, idx) => `
+        <div class="flex items-center justify-between text-[12.5px] text-[#1D2129]">
+          <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full border border-[#C5CAD3]"></span>${escapeHtml(item.text)}</span>
+          <button type="button" onclick="qeChecklistDraft.splice(${idx},1); renderQeChecklistDraft();" class="text-[#9AA1AC] hover:text-red-500 text-xs cursor-pointer">×</button>
+        </div>
+      `).join('');
+    }
+
+    function updateQeVisualChips() {
+      const badges = document.getElementById('qe-active-badges');
+      const modal = document.getElementById('quick-entry-modal');
+      if (!badges || !modal) return;
+      const whenVal = document.getElementById('qe-when').value;
+      const deadVal = document.getElementById('qe-deadline').value;
+      const prio = modal.dataset.priority || 'P4';
+      const todayStr = getLocalDateStr(0);
+
+      let html = '';
+      if (whenVal === todayStr) {
+        html += `<span class="px-2 py-0.5 rounded-md bg-[#FFF8DB] text-[#B78B00] font-medium">★ Today</span>`;
+        if (qeWhenMode === 'evening') {
+          html += `<span class="px-2 py-0.5 rounded-md bg-[#EBF2FF] text-[#2B6CB0] font-medium">☾ Evening</span>`;
+        }
+      } else if (whenVal) {
+        html += `<span class="px-2 py-0.5 rounded-md bg-[#F1F3F5] text-[#1D2129] font-medium">📅 ${formatDisplayDate(whenVal)}</span>`;
+      } else if (qeWhenMode === 'someday') {
+        html += `<span class="px-2 py-0.5 rounded-md bg-[#FBF6E6] text-[#8F7932] font-medium">📦 Someday</span>`;
+      }
+
+      if (prio !== 'P4') {
+        html += `<span class="px-2 py-0.5 rounded-md bg-[#F1F3F5] text-[#1D2129] font-medium inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${getPriorityDotColor(prio)}"></span>${prio}</span>`;
+      }
+      if (deadVal) {
+        html += `<span class="px-2 py-0.5 rounded-md bg-red-50 text-[#FF3B30] font-medium">⚑ ${formatDisplayDate(deadVal)}</span>`;
+      }
+      badges.innerHTML = html;
+    }
+
+    function saveQuickEntry() {
+      const title = document.getElementById('qe-title').value.trim();
+      if (!title) return;
+      const notes = document.getElementById('qe-notes').value.trim();
+      const dest = document.getElementById('qe-destination').value;
+      const whenVal = document.getElementById('qe-when').value;
+      const deadVal = document.getElementById('qe-deadline').value;
+      const modal = document.getElementById('quick-entry-modal');
+      const priority = (modal && modal.dataset.priority) || 'P4';
+      const todayStr = getLocalDateStr(0);
+
+      let projectId = '';
+      let areaId = '';
+      let anytime = false;
+      let someday = qeWhenMode === 'someday' || dest === 'someday';
+
+      if (dest.startsWith('project:')) {
+        projectId = dest.split(':')[1];
+        const p = state.projects.find(x => x.id === projectId);
+        if (p && p.areaId) areaId = p.areaId;
+        anytime = true;
+      } else if (dest.startsWith('area:')) {
+        areaId = dest.split(':')[1];
+        anytime = true;
+      } else if (dest === 'anytime') {
+        anytime = true;
+      }
+
+      const newTask = {
+        id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title,
+        notes,
+        date: someday ? '' : whenVal,
+        evening: whenVal === todayStr && qeWhenMode === 'evening',
+        someday,
+        anytime: !someday && (anytime || Boolean(whenVal)),
+        projectId,
+        areaId,
+        priority,
+        deadline: deadVal,
+        checklist: [...qeChecklistDraft],
+        completed: false
+      };
+
+      state.tasks.unshift(newTask);
+      saveState();
+      closeQuickEntryModal();
+      renderAll();
+    }
+
+    // =========================================================================
+    // COMPONENTES DE TAREFA, INTERAÇÕES E DRAG & DROP
+    // =========================================================================
+    function toggleExpandTask(taskId) {
+      state.expandedTaskId = state.expandedTaskId === taskId ? null : taskId;
+      renderMainCanvas();
+    }
+
+    function toggleTaskComplete(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      t.completed = !t.completed;
+      t.completedAt = t.completed ? new Date().toISOString() : null;
+      if (t.completed && state.expandedTaskId === taskId) state.expandedTaskId = null;
+      saveState();
+      renderAll();
+    }
+
+    function updateTaskField(taskId, field, value) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      t[field] = value;
+      saveState();
+    }
+
+    function updateTaskWhenDate(taskId, dateStr, isEvening = false) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      const todayStr = getLocalDateStr(0);
+      t.date = dateStr || '';
+      t.evening = dateStr === todayStr ? Boolean(isEvening) : false;
+      if (dateStr) {
+        t.someday = false;
+        t.anytime = true;
+      }
+      saveState();
+      renderAll();
+    }
+
+    function setTaskSomeday(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      t.someday = true;
+      t.date = '';
+      t.evening = false;
+      saveState();
+      renderAll();
+    }
+
+    function toggleTaskChecklistItem(taskId, idx) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t || !t.checklist || !t.checklist[idx]) return;
+      t.checklist[idx].done = !t.checklist[idx].done;
+      saveState();
+      renderMainCanvas();
+    }
+
+    function addTaskChecklistItem(taskId, text) {
+      const val = (text || '').trim();
+      if (!val) return;
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      if (!Array.isArray(t.checklist)) t.checklist = [];
+      t.checklist.push({ id: 'chk_' + Date.now(), text: val, done: false });
+      saveState();
+      renderMainCanvas();
+    }
+
+    function renderThingsTaskRow(t, opts = {}) {
+      const isExpanded = state.expandedTaskId === t.id;
+      const todayStr = getLocalDateStr(0);
+      let contextLabel = '';
+      if (opts.showContext) {
+        if (t.projectId) {
+          const p = state.projects.find(x => x.id === t.projectId);
+          if (p) contextLabel = p.name;
+        } else if (t.areaId) {
+          const a = state.areas.find(x => x.id === t.areaId);
+          if (a) contextLabel = a.name;
+        }
+      }
+
+      if (isExpanded) {
+        return `
+          <div
+            data-expanded-task-card="true"
+            onclick="event.stopPropagation()"
+            class="my-2 bg-white rounded-2xl shadow-things-card border border-slate-200/90 p-4 space-y-3"
+          >
+            <div class="flex items-start gap-3">
+              <button onclick="toggleTaskComplete('${t.id}')" class="things-checkbox mt-1 ${t.completed ? 'checked' : ''}">
+                ${t.completed ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+              </button>
+              <div class="flex-1 space-y-1.5">
+                <input
+                  type="text"
+                  value="${escapeHtml(t.title)}"
+                  oninput="updateTaskField('${t.id}', 'title', this.value)"
+                  onkeydown="if(event.key==='Enter'){ state.expandedTaskId=null; renderMainCanvas(); }"
+                  class="w-full text-[15px] font-medium text-[#1D2129] focus:outline-none"
+                />
+                <textarea
+                  rows="2"
+                  placeholder="Notes"
+                  oninput="updateTaskField('${t.id}', 'notes', this.value)"
+                  class="w-full text-[13px] text-[#5C6470] placeholder-[#B0B7C3] focus:outline-none resize-none"
+                >${escapeHtml(t.notes || '')}</textarea>
+
+                <!-- Checklist interna -->
+                <div class="space-y-1 pt-1">
+                  ${(t.checklist || []).map((c, idx) => `
+                    <div class="flex items-center gap-2 text-[13px]">
+                      <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleTaskChecklistItem('${t.id}', ${idx})" class="rounded accent-[#1B88E5] cursor-pointer" />
+                      <span class="${c.done ? 'line-through text-[#9AA1AC]' : 'text-[#1D2129]'}">${escapeHtml(c.text)}</span>
+                    </div>
+                  `).join('')}
+                  <div class="flex items-center gap-2 pt-0.5">
+                    <span class="w-3 h-3 rounded-full border border-[#C5CAD3]"></span>
+                    <input
+                      type="text"
+                      placeholder="+ Checklist item"
+                      onkeydown="if(event.key==='Enter'){ addTaskChecklistItem('${t.id}', this.value); this.value=''; }"
+                      class="w-full text-[12.5px] text-[#1D2129] placeholder-[#B0B7C3] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rodapé do cartão expandido: badges à esquerda + 4 ícones Things 3 à direita -->
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                ${t.date === todayStr
+                  ? `<span class="px-2 py-0.5 rounded-md bg-[#FFF8DB] text-[#B78B00] font-medium">★ Today</span>`
+                  : (t.date ? `<span class="px-2 py-0.5 rounded-md bg-[#F1F3F5] text-[#1D2129] font-medium">📅 ${formatDisplayDate(t.date)}</span>` : '')
+                }
+                ${t.date === todayStr && t.evening ? `<span class="px-2 py-0.5 rounded-md bg-[#EBF2FF] text-[#2B6CB0] font-medium">☾ Evening</span>` : ''}
+                ${t.someday ? `<span class="px-2 py-0.5 rounded-md bg-[#FBF6E6] text-[#8F7932] font-medium">📦 Someday</span>` : ''}
+                ${t.priority && t.priority !== 'P4' ? `<span class="px-2 py-0.5 rounded-md bg-[#F1F3F5] text-[#1D2129] font-medium">${t.priority}</span>` : ''}
+                ${t.deadline ? `<span class="px-2 py-0.5 rounded-md bg-red-50 text-[#FF3B30] font-medium">⚑ ${formatDisplayDate(t.deadline)}</span>` : ''}
+              </div>
+
+              <!-- 4 Ícones minimalistas Things 3 -->
+              <div class="flex items-center gap-1 text-[#868E96]">
+                <button onclick="updateTaskWhenDate('${t.id}', '${todayStr}', false)" title="Today" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#FFCC00] inline-flex items-center justify-center text-xs cursor-pointer">★</button>
+                <button onclick="updateTaskWhenDate('${t.id}', '${todayStr}', true)" title="This Evening" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1B88E5] inline-flex items-center justify-center text-xs cursor-pointer">☾</button>
+                <label title="Agendar data" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#1D2129] inline-flex items-center justify-center cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9h17M8 2.5v3M16 2.5v3" stroke-linecap="round"/></svg>
+                  <input type="date" value="${t.date || ''}" onchange="updateTaskWhenDate('${t.id}', this.value, false)" class="sr-only" />
+                </label>
+                <select onchange="updateTaskField('${t.id}', 'priority', this.value); renderAll();" title="Prioridade" class="bg-transparent text-[11.5px] font-medium text-[#5C6470] hover:bg-[#F1F3F5] rounded-md px-1.5 py-1 focus:outline-none cursor-pointer">
+                  <option value="P4" ${t.priority === 'P4' ? 'selected' : ''}>P4</option>
+                  <option value="P3" ${t.priority === 'P3' ? 'selected' : ''}>P3</option>
+                  <option value="P2" ${t.priority === 'P2' ? 'selected' : ''}>P2</option>
+                  <option value="P1" ${t.priority === 'P1' ? 'selected' : ''}>P1</option>
+                </select>
+                <label title="Deadline" class="w-7 h-7 rounded-md hover:bg-[#F1F3F5] hover:text-[#FF3B30] inline-flex items-center justify-center cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h12l-2.5 4.5L17 13H5"/></svg>
+                  <input type="date" value="${t.deadline || ''}" onchange="updateTaskField('${t.id}', 'deadline', this.value); renderAll();" class="sr-only" />
+                </label>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const showStarInProject = opts.showTodayStar && t.date === todayStr;
+
+      return `
+        <div
+          draggable="true"
+          ondragstart="handleTaskDragStart(event, '${t.id}')"
+          ondblclick="event.stopPropagation(); toggleExpandTask('${t.id}')"
+          oncontextmenu="openItemContextMenu(event, 'task', '${t.id}')"
+          class="group flex items-start justify-between gap-3 px-2 py-2 rounded-lg hover:bg-[#F7F8FA] transition-colors"
+        >
+          <div class="flex items-start gap-2.5 min-w-0 flex-1">
+            <button onclick="event.stopPropagation(); toggleTaskComplete('${t.id}')" class="things-checkbox mt-0.5 ${t.completed ? 'checked' : ''}">
+              ${t.completed ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+            </button>
+            <div onclick="event.stopPropagation(); toggleExpandTask('${t.id}')" class="min-w-0 flex-1 cursor-pointer">
+              <div class="flex items-center gap-1.5">
+                ${showStarInProject ? `<span class="text-[#FFCC00] text-xs leading-none">★</span>` : ''}
+                <span class="text-[14px] leading-snug ${t.completed ? 'line-through text-[#9AA1AC]' : 'text-[#1D2129]'}">${escapeHtml(t.title)}</span>
+              </div>
+              ${contextLabel ? `<div class="text-[11.5px] text-[#868E96] leading-tight mt-0.5">${escapeHtml(contextLabel)}</div>` : ''}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0 pt-0.5">
+            ${t.priority && t.priority !== 'P4' ? `<span class="w-2 h-2 rounded-full" style="background:${getPriorityDotColor(t.priority)}" title="${t.priority}"></span>` : ''}
+            ${t.deadline ? `<span class="text-[11px] font-medium text-[#FF3B30]">⚑ ${formatDisplayDate(t.deadline)}</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGroupedTasksByProjectAndArea(tasks) {
+      const loose = tasks.filter(t => !t.projectId);
+      const projIds = [...new Set(tasks.filter(t => t.projectId).map(t => t.projectId))];
+
+      let html = `<div class="space-y-0.5">${loose.map(t => renderThingsTaskRow(t, { showContext: true })).join('')}</div>`;
+
+      projIds.forEach(pid => {
+        const proj = state.projects.find(p => p.id === pid);
+        if (!proj) return;
+        const pTasks = tasks.filter(t => t.projectId === pid);
+        const isExpanded = Boolean(state.expandedAnytimeProjects[pid]);
+        const visibleTasks = isExpanded ? pTasks : pTasks.slice(0, 3);
+        const hiddenCount = pTasks.length - visibleTasks.length;
+
+        html += `
+          <div class="pt-4 space-y-1">
+            <div onclick="selectView('project:${proj.id}')" class="flex items-center gap-2 pb-1.5 border-b border-[#ECEEF2] cursor-pointer">
+              ${renderProgressRingSVG(getProjectProgress(proj.id), 16)}
+              <span class="text-[14px] font-bold text-[#1D2129] hover:text-[#1B88E5]">${escapeHtml(proj.name)}</span>
+            </div>
+            <div class="space-y-0.5">
+              ${visibleTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+            </div>
+            ${hiddenCount > 0 ? `
+              <button
+                onclick="state.expandedAnytimeProjects['${pid}'] = true; renderMainCanvas();"
+                class="pl-7 py-1 text-[12px] font-medium text-[#868E96] hover:text-[#1D2129] cursor-pointer"
+              >Show ${hiddenCount} more items</button>
+            ` : ''}
+          </div>
+        `;
+      });
+
+      if (loose.length === 0 && projIds.length === 0) {
+        return `<div class="py-12 text-center text-[13.5px] text-[#868E96]">Nenhuma tarefa encontrada em Anytime.</div>`;
+      }
+      return html;
+    }
+
+    function handleTaskDragStart(e, taskId) {
+      e.dataTransfer.setData('text/plain', taskId);
+    }
+
+    function handleDropToTodayPeriod(e, isEvening) {
+      e.preventDefault();
+      const taskId = e.dataTransfer.getData('text/plain');
+      if (!taskId) return;
+      updateTaskWhenDate(taskId, getLocalDateStr(0), isEvening);
+    }
+
+    function handleDropToUpcomingDay(e, dateStr) {
+      e.preventDefault();
+      const taskId = e.dataTransfer.getData('text/plain');
+      if (!taskId) return;
+      updateTaskWhenDate(taskId, dateStr, false);
+    }
+
+    function handleDropToKanbanColumn(e, colId, areaId) {
+      e.preventDefault();
+      const taskId = e.dataTransfer.getData('text/plain');
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      if (areaId && !t.projectId) t.areaId = areaId;
+      if (colId === 'done') {
+        t.completed = true;
+        t.completedAt = new Date().toISOString();
+      } else {
+        t.completed = false;
+        t.completedAt = null;
+        if (colId === 'someday') {
+          t.someday = true;
+          t.date = '';
+          t.evening = false;
+        } else if (colId === 'today') {
+          t.someday = false;
+          t.anytime = true;
+          t.date = getLocalDateStr(0);
+          t.evening = false;
+        } else {
+          t.someday = false;
+          t.anytime = true;
+          if (t.date === getLocalDateStr(0)) t.date = '';
+        }
+      }
+      saveState();
+      renderAll();
+    }
+
+    function renderTeuxDeuxLine(t) {
+      let contextName = '';
+      if (t.projectId) {
+        const p = state.projects.find(x => x.id === t.projectId);
+        if (p) contextName = p.name;
+      } else if (t.areaId) {
+        const a = state.areas.find(x => x.id === t.areaId);
+        if (a) contextName = a.name;
+      }
+
+      return `
+        <div
+          draggable="true"
+          ondragstart="handleTaskDragStart(event, '${t.id}')"
+          onclick="openTaskFromAgendaPanel('${t.id}')"
+          oncontextmenu="openItemContextMenu(event, 'task', '${t.id}')"
+          class="teux-line px-1 gap-2 group hover:bg-[#F7F8FA] transition-colors cursor-pointer"
+        >
+          <button
+            onclick="event.stopPropagation(); toggleTaskComplete('${t.id}')"
+            class="things-checkbox ${t.completed ? 'checked' : ''}"
+          >
+            ${t.completed ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+          </button>
+          <span class="text-[13.5px] leading-snug truncate flex-1 ${t.completed ? 'line-through text-[#9AA1AC]' : 'text-[#1D2129]'}">${escapeHtml(t.title)}</span>
+          ${contextName ? `<span class="text-[10.5px] text-[#868E96] truncate max-w-[95px] shrink-0">${escapeHtml(contextName)}</span>` : ''}
+          ${t.priority && t.priority !== 'P4' ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${getPriorityDotColor(t.priority)}"></span>` : ''}
+        </div>
+      `;
+    }
+
+    function quickAddInlineTask(title, opts = {}) {
+      const clean = (title || '').trim();
+      if (!clean) return;
+      const newTask = {
+        id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: clean,
+        notes: '',
+        date: opts.date || '',
+        evening: Boolean(opts.evening),
+        someday: false,
+        anytime: Boolean(opts.date || opts.projectId || opts.areaId || opts.anytime),
+        projectId: opts.projectId || '',
+        areaId: opts.areaId || '',
+        priority: 'P4',
+        deadline: '',
+        checklist: [],
+        completed: false
+      };
+      state.tasks.push(newTask);
+      saveState();
+      renderAll();
+    }
+
+    function updateProjectNotes(projId, val) {
+      const p = state.projects.find(x => x.id === projId);
+      if (p) {
+        p.notes = val;
+        saveState();
+      }
+    }
+
+    function clearLogbook() {
+      state.tasks = state.tasks.filter(t => !t.completed);
+      saveState();
+      renderAll();
+    }
+
+    function toggleProjectMoreMenu(e) {
+      e.stopPropagation();
+      const m = document.getElementById('project-more-menu');
+      if (m) m.classList.toggle('hidden');
+    }
+
+    function toggleAreaViewMenu(e) {
+      e.stopPropagation();
+      const m = document.getElementById('area-view-menu-popover');
+      if (m) m.classList.toggle('hidden');
+    }
+
+    function openFooterQuickMove(e) {
+      e.stopPropagation();
+      if (state.expandedTaskId) {
+        updateTaskWhenDate(state.expandedTaskId, getLocalDateStr(0), false);
+      } else {
+        openQuickEntryModal();
+      }
+    }
+
+    // =========================================================================
+    // MENUS DE CONTEXTO & CONFIRMAÇÃO DE EXCLUSÃO (ÁREA / PROJETO / TAREFA)
+    // =========================================================================
+    function openAreaContextMenu(e, areaId) {
+      e.preventDefault();
+      e.stopPropagation();
+      pendingDeleteAreaId = areaId;
+      pendingDeleteProjectId = null;
+      const menu = document.getElementById('area-context-menu');
+      if (!menu) return;
+      menu.style.left = `${Math.min(e.clientX, window.innerWidth - 190)}px`;
+      menu.style.top = `${Math.min(e.clientY, window.innerHeight - 60)}px`;
+      menu.classList.remove('hidden');
+    }
+
+    function triggerDeleteAreaConfirm() {
+      const menu = document.getElementById('area-context-menu');
+      if (menu) menu.classList.add('hidden');
+      const modal = document.getElementById('delete-area-modal');
+      document.getElementById('delete-confirm-title').textContent = 'Excluir Área?';
+      document.getElementById('delete-area-modal-desc').textContent = 'Tem certeza que deseja excluir esta área? Os projetos e tarefas vinculados permanecerão salvos como avulsos.';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function requestDeleteProject(projId) {
+      pendingDeleteProjectId = projId;
+      pendingDeleteAreaId = null;
+      const modal = document.getElementById('delete-area-modal');
+      document.getElementById('delete-confirm-title').textContent = 'Excluir Projeto?';
+      document.getElementById('delete-area-modal-desc').textContent = 'Tem certeza que deseja excluir este projeto e suas tarefas vinculadas?';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteAreaModal() {
+      const modal = document.getElementById('delete-area-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmDeleteArea() {
+      if (pendingDeleteAreaId) {
+        state.areas = state.areas.filter(a => a.id !== pendingDeleteAreaId);
+        state.projects.forEach(p => { if (p.areaId === pendingDeleteAreaId) p.areaId = ''; });
+        state.tasks.forEach(t => { if (t.areaId === pendingDeleteAreaId) t.areaId = ''; });
+        if (state.currentView === `area:${pendingDeleteAreaId}`) state.currentView = 'today';
+        pendingDeleteAreaId = null;
+      } else if (pendingDeleteProjectId) {
+        state.projects = state.projects.filter(p => p.id !== pendingDeleteProjectId);
+        state.tasks = state.tasks.filter(t => t.projectId !== pendingDeleteProjectId);
+        if (state.currentView === `project:${pendingDeleteProjectId}`) state.currentView = 'today';
+        pendingDeleteProjectId = null;
+      }
+      saveState();
+      closeDeleteAreaModal();
+      renderAll();
+    }
+
+    function openItemContextMenu(e, kind, id) {
+      e.preventDefault();
+      e.stopPropagation();
+      const menu = document.getElementById('item-context-menu');
+      const btn = document.getElementById('item-context-delete-btn');
+      const lbl = document.getElementById('item-context-delete-label');
+      if (!menu || !btn || !lbl) return;
+
+      lbl.textContent = kind === 'project' ? 'Excluir Projeto' : 'Excluir Tarefa';
+      btn.onclick = () => {
+        menu.classList.add('hidden');
+        if (kind === 'project') {
+          requestDeleteProject(id);
+        } else {
+          state.tasks = state.tasks.filter(t => t.id !== id);
+          saveState();
+          renderAll();
+        }
+      };
+
+      menu.style.left = `${Math.min(e.clientX, window.innerWidth - 190)}px`;
+      menu.style.top = `${Math.min(e.clientY, window.innerHeight - 60)}px`;
+      menu.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO PRINCIPAL DO CANVAS (INBOX, TODAY, UPCOMING, ANYTIME, ETC.)
+    // =========================================================================
+    function renderMainCanvas() {
+      const canvas = document.getElementById('main-canvas');
+      if (!canvas) return;
+      const view = state.currentView;
+
+      // 1. INBOX
+      if (view === 'inbox') {
+        const inboxTasks = applyActiveFilters(getInboxTasks());
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none">
+                <rect x="2.5" y="3" width="15" height="14" rx="3" fill="#1B88E5"/>
+                <path d="M5.5 11.5H7.8L8.6 13.2H11.4L12.2 11.5H14.5V14.2C14.5 14.64 14.14 15 13.7 15H6.3C5.86 15 5.5 14.64 5.5 14.2V11.5Z" fill="white"/>
+                <path d="M6.5 6.5H13.5V9.8H11.5L10.8 11.2H9.2L8.5 9.8H6.5V6.5Z" fill="white" fill-opacity="0.9"/>
+              </svg>
+              <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Inbox</h1>
+            </div>
+
+            <div class="space-y-0.5">
+              ${inboxTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+              <div class="pt-2 pl-2">
+                <input
+                  type="text"
+                  placeholder="+ New To-Do"
+                  onkeydown="if(event.key==='Enter'){ quickAddInlineTask(this.value); this.value=''; }"
+                  class="w-full text-[13.5px] text-[#1D2129] placeholder-[#A0A6B1] focus:outline-none py-1.5"
+                />
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 2. TODAY (COM BLOCO AGENDA NO TOPO + THIS EVENING ARRASTÁVEL BIDIRECIONAL)
+      if (view === 'today') {
+        const todayStr = getLocalDateStr(0);
+        const todayTasks = applyActiveFilters(getTodayTasks());
+        const dayTasks = todayTasks.filter(t => !t.evening);
+        const eveningTasks = todayTasks.filter(t => t.evening);
+        const todayEvents = state.calendarEvents.filter(ev => ev.date === todayStr);
+
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none">
+                <path d="M10 1.8L12.45 6.85L18 7.62L13.95 11.5L14.95 17L10 14.35L5.05 17L6.05 11.5L2 7.62L7.55 6.85L10 1.8Z" fill="#FFCC00" stroke="#F5B800" stroke-width="0.6" stroke-linejoin="round"/>
+              </svg>
+              <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Today</h1>
+            </div>
+
+            ${todayEvents.length > 0 ? `
+              <div class="bg-[#F7F8FA] rounded-xl px-3.5 py-2.5 space-y-1 border border-[#ECEEF2]/80">
+                ${todayEvents.map(ev => `
+                  <div onclick="openEventDetailModal('${ev.id}')" title="Ver detalhes do evento" class="flex items-center gap-2 text-[12.5px] px-1.5 py-0.5 -mx-1.5 rounded-md hover:bg-[#ECEEF2]/70 cursor-pointer transition-colors">
+                    <span class="w-1 h-3.5 rounded-full bg-[#1B88E5]"></span>
+                    ${ev.time ? `<span class="font-semibold text-[#1B88E5] tabular-nums">${escapeHtml(ev.time)}</span>` : ''}
+                    <span class="text-[#1D2129] font-medium">${escapeHtml(ev.title)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <!-- Área diurna do Today (aceita drop de volta de This Evening) -->
+            <div
+              ondragover="event.preventDefault()"
+              ondrop="handleDropToTodayPeriod(event, false)"
+              class="space-y-0.5 min-h-[80px] rounded-xl transition-colors"
+            >
+              ${dayTasks.map(t => renderThingsTaskRow(t, { showContext: true })).join('')}
+              ${dayTasks.length === 0 && eveningTasks.length === 0 ? `
+                <div class="py-10 text-center text-[13.5px] text-[#868E96]">Tudo limpo por hoje!</div>
+              ` : ''}
+            </div>
+
+            <!-- Divisão This Evening (aceita drop do período diurno) -->
+            <div
+              ondragover="event.preventDefault()"
+              ondrop="handleDropToTodayPeriod(event, true)"
+              class="pt-4 space-y-1.5"
+            >
+              <div class="flex items-center gap-2 pb-1 border-b border-[#ECEEF2] text-[#1D2129]">
+                <span class="text-[#5E8CEB] text-sm">☾</span>
+                <h2 class="text-[14px] font-bold">This Evening</h2>
+              </div>
+              <div class="space-y-0.5 min-h-[44px]">
+                ${eveningTasks.map(t => renderThingsTaskRow(t, { showContext: true })).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 3. UPCOMING (3 colunas estilo TeuxDeux: Tomorrow + 2 dias seguintes | ou Lista Corrida Things 3)
+      if (view === 'upcoming') {
+        const upcomingTasks = applyActiveFilters(getUpcomingTasks());
+        const offset = Math.max(0, state.upcomingOffset || 0);
+        const totalCols = state.upcomingViewMode === 'list' ? 7 : 3;
+
+        const days = Array.from({ length: totalCols }, (_, i) => {
+          const dayShift = offset + i + 1;
+          const dateStr = getLocalDateStr(dayShift);
+          const [y, m, d] = dateStr.split('-').map(Number);
+          const dt = new Date(y, m - 1, d);
+          const weekday = dt.toLocaleDateString('pt-BR', { weekday: 'long' });
+          const monthShort = dt.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+          const label = dayShift === 1 ? 'Tomorrow' : (weekday.charAt(0).toUpperCase() + weekday.slice(1));
+          return {
+            dateStr,
+            dayNum: d,
+            monthShort,
+            label,
+            tasks: upcomingTasks.filter(t => t.date === dateStr),
+            events: state.calendarEvents.filter(ev => ev.date === dateStr)
+          };
+        });
+
+        canvas.innerHTML = `
+          <div class="max-w-5xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none">
+                  <rect x="2.5" y="3.5" width="15" height="14" rx="2.5" fill="white" stroke="#FF2D55" stroke-width="1.6"/>
+                  <path d="M2.5 7.5H17.5" stroke="#FF2D55" stroke-width="1.6"/>
+                  <path d="M6.5 2V4.5M13.5 2V4.5" stroke="#FF2D55" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Upcoming</h1>
+              </div>
+
+              <div class="flex items-center gap-2">
+                ${state.upcomingViewMode === 'grid' ? `
+                  <div class="inline-flex items-center gap-1 text-[12px] text-[#5C6470]">
+                    <button
+                      onclick="if(state.upcomingOffset > 0){ state.upcomingOffset -= 1; renderMainCanvas(); }"
+                      ${offset === 0 ? 'disabled' : ''}
+                      title="Dia anterior"
+                      class="w-7 h-7 rounded-lg hover:bg-[#F1F3F5] disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                    >‹</button>
+                    ${offset > 0 ? `
+                      <button
+                        onclick="state.upcomingOffset = 0; renderMainCanvas();"
+                        class="px-2 py-1 rounded-lg hover:bg-[#F1F3F5] text-[11.5px] font-medium text-[#1D2129] cursor-pointer"
+                      >Tomorrow</button>
+                    ` : ''}
+                    <button
+                      onclick="state.upcomingOffset = (state.upcomingOffset || 0) + 1; renderMainCanvas();"
+                      title="Próximo dia"
+                      class="w-7 h-7 rounded-lg hover:bg-[#F1F3F5] inline-flex items-center justify-center cursor-pointer"
+                    >›</button>
+                  </div>
+                ` : ''}
+
+                <div class="inline-flex items-center bg-[#F1F3F5] p-0.5 rounded-lg text-[12px] font-medium">
+                  <button onclick="state.upcomingViewMode='grid'; saveState(); renderMainCanvas();" class="px-2.5 py-1 rounded-md ${state.upcomingViewMode === 'grid' ? 'bg-white text-[#1D2129] shadow-2xs' : 'text-[#5C6470]'} cursor-pointer">Grade</button>
+                  <button onclick="state.upcomingViewMode='list'; saveState(); renderMainCanvas();" class="px-2.5 py-1 rounded-md ${state.upcomingViewMode === 'list' ? 'bg-white text-[#1D2129] shadow-2xs' : 'text-[#5C6470]'} cursor-pointer">Lista</button>
+                </div>
+              </div>
+            </div>
+
+            ${state.upcomingViewMode === 'list' ? `
+              <div class="max-w-3xl space-y-6">
+                ${days.map(day => `
+                  <div class="space-y-1.5">
+                    <div class="flex items-baseline gap-2.5 border-b border-[#ECEEF2] pb-1">
+                      <span class="text-[20px] font-bold text-[#1D2129] tabular-nums">${day.dayNum}</span>
+                      <span class="text-[13.5px] font-semibold text-[#868E96]">${day.label}</span>
+                    </div>
+                    <div class="space-y-0.5">
+                      ${day.tasks.length > 0
+                        ? day.tasks.map(t => renderThingsTaskRow(t, { showContext: true })).join('')
+                        : `<p class="text-[12px] text-[#B0B7C3] py-1">Sem tarefas agendadas</p>`
+                      }
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <!-- Modelo pautado estilo TeuxDeux: 3 colunas (Tomorrow + 2 dias seguintes) -->
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-7 pt-1">
+                ${days.map(day => {
+                  const minLines = 9;
+                  const emptyLinesCount = Math.max(2, minLines - day.tasks.length);
+                  return `
+                    <div
+                      ondragover="event.preventDefault()"
+                      ondrop="handleDropToUpcomingDay(event, '${day.dateStr}')"
+                      class="flex flex-col min-w-0"
+                    >
+                      <!-- Cabeçalho limpo estilo TeuxDeux -->
+                      <div class="pb-2.5 border-b-2 border-[#1D2129] flex items-baseline justify-between gap-2">
+                        <span class="text-[15px] font-bold tracking-tight text-[#1D2129] truncate">${day.label}</span>
+                        <span class="text-[12px] font-medium text-[#868E96] shrink-0">${day.dayNum} ${day.monthShort}</span>
+                      </div>
+
+                      <!-- Compromissos da agenda do dia (se houver) -->
+                      ${day.events.length > 0 ? `
+                        <div class="py-1.5 px-1.5 bg-[#F7F8FA] border-b border-[#ECEEF2] space-y-1">
+                          ${day.events.map(ev => `
+                            <div onclick="openEventDetailModal('${ev.id}')" title="Ver detalhes do evento" class="flex items-center gap-1.5 text-[11.5px] text-[#5C6470] truncate hover:text-[#1D2129] cursor-pointer">
+                              <span class="w-1 h-3 rounded-full bg-[#1B88E5] shrink-0"></span>
+                              ${ev.time ? `<span class="font-semibold text-[#1B88E5] tabular-nums">${escapeHtml(ev.time)}</span>` : ''}
+                              <span class="truncate">${escapeHtml(ev.title)}</span>
+                            </div>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+
+                      <!-- Linhas pautadas do TeuxDeux -->
+                      <div class="flex-1">
+                        ${day.tasks.map(t => renderTeuxDeuxLine(t)).join('')}
+
+                        <!-- Primeira linha livre pronta para digitar -->
+                        <div class="teux-line px-1">
+                          <input
+                            type="text"
+                            placeholder="+ Adicionar..."
+                            onkeydown="if(event.key==='Enter'){ quickAddInlineTask(this.value, { date: '${day.dateStr}' }); this.value=''; }"
+                            class="w-full text-[13.5px] text-[#1D2129] placeholder-[#C5CAD3] focus:placeholder-[#868E96] bg-transparent focus:outline-none"
+                          />
+                        </div>
+
+                        <!-- Linhas pautadas vazias abaixo (clique foca o input do dia) -->
+                        ${Array.from({ length: emptyLinesCount - 1 }).map(() => `
+                          <div
+                            onclick="this.parentElement.querySelector('input').focus()"
+                            class="teux-line-empty cursor-text"
+                          ></div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+        return;
+      }
+
+      // 4. ANYTIME
+      if (view === 'anytime') {
+        const anytimeTasks = applyActiveFilters(getAnytimeTasks());
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none">
+                <path d="M10 3L17 6.8L10 10.6L3 6.8L10 3Z" fill="#2BB39B"/>
+                <path d="M3 10.3L10 14.1L17 10.3" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3 13.6L10 17.4L17 13.6" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Anytime</h1>
+            </div>
+
+            ${renderGroupedTasksByProjectAndArea(anytimeTasks)}
+          </div>
+        `;
+        return;
+      }
+
+      // 5. SOMEDAY
+      if (view === 'someday') {
+        const somedayTasks = applyActiveFilters(getSomedayTasks());
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none">
+                <rect x="2.5" y="4" width="15" height="3.2" rx="1" fill="#C9B472"/>
+                <path d="M3.8 8H16.2V15C16.2 15.83 15.53 16.5 14.7 16.5H5.3C4.47 16.5 3.8 15.83 3.8 15V8Z" fill="#C9B472"/>
+                <rect x="8" y="10.2" width="4" height="1.5" rx="0.75" fill="white"/>
+              </svg>
+              <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Someday</h1>
+            </div>
+
+            <div class="space-y-0.5">
+              ${somedayTasks.length > 0
+                ? somedayTasks.map(t => renderThingsTaskRow(t, { showContext: true })).join('')
+                : `<div class="py-12 text-center text-[13.5px] text-[#868E96]">Nenhuma tarefa guardada em Someday.</div>`
+              }
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 6. LOGBOOK
+      if (view === 'logbook') {
+        const doneTasks = state.tasks.filter(t => t.completed);
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-7 h-7" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="3" fill="#34C759"/><path d="M6.5 10.2L8.9 12.6L13.8 7.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">Logbook</h1>
+              </div>
+              ${doneTasks.length > 0 ? `<button onclick="clearLogbook()" class="text-[12px] text-[#868E96] hover:text-red-500 cursor-pointer">Limpar concluídas</button>` : ''}
+            </div>
+
+            <div class="space-y-0.5">
+              ${doneTasks.length > 0
+                ? doneTasks.map(t => renderThingsTaskRow(t, { showContext: true })).join('')
+                : `<div class="py-12 text-center text-[13.5px] text-[#868E96]">Nenhuma tarefa concluída ainda.</div>`
+              }
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 7. VISUALIZAÇÃO DE ÁREA (PERSONAL, WORK, ETC.)
+      if (view.startsWith('area:')) {
+        const areaId = view.split(':')[1];
+        const area = state.areas.find(a => a.id === areaId);
+        if (!area) {
+          state.currentView = 'today';
+          renderMainCanvas();
+          return;
+        }
+        renderAreaWorkspace(canvas, area);
+        return;
+      }
+
+      // 8. VISUALIZAÇÃO DE PROJETO
+      if (view.startsWith('project:')) {
+        const projId = view.split(':')[1];
+        const proj = state.projects.find(p => p.id === projId);
+        if (!proj) {
+          state.currentView = 'today';
+          renderMainCanvas();
+          return;
+        }
+        const pct = getProjectProgress(proj.id);
+        const projTasks = applyActiveFilters(state.tasks.filter(t => !t.completed && t.projectId === proj.id));
+
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                  ${renderProgressRingSVG(pct, 24)}
+                  <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">${escapeHtml(proj.name)}</h1>
+                </div>
+
+                <!-- Menu discreto ••• estilo Things 3 (sem + Excluir exposto) -->
+                <div class="relative">
+                  <button onclick="toggleProjectMoreMenu(event)" class="w-8 h-8 rounded-lg hover:bg-[#F1F3F5] text-[#868E96] hover:text-[#1D2129] inline-flex items-center justify-center font-bold cursor-pointer">•••</button>
+                  <div id="project-more-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 top-9 w-48 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-40 text-[12.5px]">
+                    <button onclick="document.getElementById('project-more-menu').classList.add('hidden'); openQuickEntryModal({ projectId: '${proj.id}' });" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] text-[#1D2129] flex items-center gap-2 cursor-pointer">
+                      <span>+</span><span>Nova Tarefa no Projeto</span>
+                    </button>
+                    <div class="my-1 border-t border-slate-100"></div>
+                    <button onclick="document.getElementById('project-more-menu').classList.add('hidden'); requestDeleteProject('${proj.id}');" class="w-full px-3 py-1.5 text-left hover:bg-red-50 text-[#FF3B30] flex items-center gap-2 font-medium cursor-pointer">
+                      <span>🗑</span><span>Excluir Projeto</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <textarea
+                rows="1"
+                placeholder="Notes"
+                oninput="updateProjectNotes('${proj.id}', this.value)"
+                class="w-full text-[13.5px] text-[#5C6470] placeholder-[#B0B7C3] focus:outline-none resize-none bg-transparent pl-9"
+              >${escapeHtml(proj.notes || '')}</textarea>
+            </div>
+
+            <div class="space-y-0.5">
+              ${projTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+              <div class="pt-2 pl-2">
+                <input
+                  type="text"
+                  placeholder="+ New To-Do"
+                  onkeydown="if(event.key==='Enter'){ quickAddInlineTask(this.value, { projectId: '${proj.id}' }); this.value=''; }"
+                  class="w-full text-[13.5px] text-[#1D2129] placeholder-[#A0A6B1] focus:outline-none py-1.5"
+                />
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO DE ÁREA (ATALHOS LISTAS, PRIORIDADES & MENU HAMBÚRGUER ☰)
+    // =========================================================================
+    function renderAreaWorkspace(canvas, area) {
+      const areaProjects = state.projects.filter(p => p.areaId === area.id);
+      const areaProjectIds = new Set(areaProjects.map(p => p.id));
+      const allAreaTasks = applyActiveFilters(
+        state.tasks.filter(t => t.areaId === area.id || (t.projectId && areaProjectIds.has(t.projectId)))
+      );
+      const looseAreaTasks = allAreaTasks.filter(t => !t.completed && !t.projectId);
+      const mode = state.areaViewMode || 'overview';
+
+      const viewLabels = {
+        overview: 'Visão Geral',
+        lists: 'Listas',
+        priorities: 'Prioridades',
+        kanban: 'Kanban',
+        table: 'Tabela Notion',
+        calendar: 'Calendário',
+        roadmap: 'Roadmap'
+      };
+
+      const headerHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <svg class="w-7 h-7 text-[#3A9A8C] shrink-0" viewBox="0 0 20 20" fill="none">
+              <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <h1 class="text-[26px] font-bold tracking-tight text-[#1D2129]">${escapeHtml(area.name)}</h1>
+
+            <!-- Atalhos rápidos Listas e Prioridades + Menu Hambúrguer ☰ -->
+            <div class="flex items-center gap-1 ml-2">
+              <button
+                onclick="state.areaViewMode = (state.areaViewMode === 'lists' ? 'overview' : 'lists'); saveState(); renderMainCanvas();"
+                class="px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${mode === 'lists' ? 'bg-[#1B88E5] text-white' : 'bg-[#F1F3F5] text-[#5C6470] hover:text-[#1D2129]'}"
+              >Listas</button>
+
+              <button
+                onclick="state.areaViewMode = (state.areaViewMode === 'priorities' ? 'overview' : 'priorities'); saveState(); renderMainCanvas();"
+                class="px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${mode === 'priorities' ? 'bg-[#1B88E5] text-white' : 'bg-[#F1F3F5] text-[#5C6470] hover:text-[#1D2129]'}"
+              >Prioridades</button>
+
+              <div class="relative">
+                <button
+                  onclick="toggleAreaViewMenu(event)"
+                  title="Mais visualizações"
+                  class="w-7 h-7 rounded-lg bg-[#F1F3F5] hover:bg-[#E4E7EC] text-[#5C6470] hover:text-[#1D2129] inline-flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+                  </svg>
+                </button>
+
+                <div id="area-view-menu-popover" onclick="event.stopPropagation()" class="hidden absolute left-0 top-9 w-48 bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-40 text-[12.5px]">
+                  ${Object.entries(viewLabels).map(([k, label]) => `
+                    <button
+                      onclick="state.areaViewMode='${k}'; saveState(); renderMainCanvas();"
+                      class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between ${mode === k ? 'font-semibold text-[#1B88E5]' : 'text-[#1D2129]'} cursor-pointer"
+                    >
+                      <span>${label}</span>
+                      ${mode === k ? '<span>✓</span>' : ''}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onclick="openQuickEntryModal({ areaId: '${area.id}' })"
+            title="Nova tarefa nesta Área"
+            class="w-7 h-7 rounded-lg hover:bg-[#F1F3F5] text-[#5C6470] hover:text-[#1D2129] inline-flex items-center justify-center text-lg font-medium transition-colors cursor-pointer"
+          >+</button>
+        </div>
+      `;
+
+      // VISÃO 1: VISÃO GERAL (THINGS 3)
+      if (mode === 'overview') {
+        canvas.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+
+            <!-- Projetos da Área -->
+            <div class="space-y-1">
+              ${areaProjects.map(p => {
+                const pct = getProjectProgress(p.id);
+                const openCount = state.tasks.filter(t => !t.completed && t.projectId === p.id).length;
+                return `
+                  <div
+                    onclick="selectView('project:${p.id}')"
+                    oncontextmenu="openItemContextMenu(event, 'project', '${p.id}')"
+                    class="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-[#F7F8FA] transition-colors cursor-pointer"
+                  >
+                    <div class="flex items-center gap-2.5">
+                      ${renderProgressRingSVG(pct, 17)}
+                      <span class="text-[14px] font-semibold text-[#1D2129]">${escapeHtml(p.name)}</span>
+                    </div>
+                    <span class="text-[12px] text-[#868E96]">${openCount > 0 ? openCount : ''}</span>
+                  </div>
+                `;
+              }).join('')}
+
+              <button
+                onclick="openCreateModal('project', '${area.id}')"
+                class="flex items-center gap-2 px-2 py-1.5 text-[12.5px] font-medium text-[#868E96] hover:text-[#1B88E5] transition-colors cursor-pointer"
+              >
+                <span>+ New Project</span>
+              </button>
+            </div>
+
+            <!-- Tarefas avulsas da Área -->
+            <div class="space-y-0.5 pt-2 border-t border-[#E5E7EB]/60">
+              ${looseAreaTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+              ${looseAreaTasks.length === 0 && areaProjects.length === 0 ? `
+                <p class="text-[13px] text-[#868E96] py-6">Nenhum projeto ou tarefa avulsa nesta área ainda.</p>
+              ` : ''}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 2: LISTAS (ESTILO GOOGLE TAREFAS)
+      if (mode === 'lists') {
+        canvas.innerHTML = `
+          <div class="max-w-6xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+
+            <div class="flex items-start gap-4 overflow-x-auto pb-4">
+              ${areaProjects.map(p => {
+                const pct = getProjectProgress(p.id);
+                const pTasks = allAreaTasks.filter(t => !t.completed && t.projectId === p.id);
+                return `
+                  <div class="w-72 shrink-0 bg-white border border-[#E5E7EB] rounded-2xl p-3.5 shadow-2xs space-y-2.5">
+                    <div class="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                      <button onclick="selectView('project:${p.id}')" class="flex items-center gap-2 font-semibold text-[14px] text-[#1D2129] hover:text-[#1B88E5] truncate cursor-pointer">
+                        ${renderProgressRingSVG(pct, 16)}
+                        <span class="truncate">${escapeHtml(p.name)}</span>
+                      </button>
+                      <span class="text-[11px] text-[#868E96]">${pTasks.length}</span>
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="+ Adicionar uma tarefa"
+                      onkeydown="if(event.key==='Enter'){ quickAddInlineTask(this.value, { projectId: '${p.id}', areaId: '${area.id}' }); this.value=''; }"
+                      class="w-full text-[12.5px] text-[#1D2129] placeholder-[#1B88E5] bg-[#F7F8FA] focus:bg-white rounded-lg px-2.5 py-1.5 focus:outline-none border border-transparent focus:border-[#1B88E5]/40"
+                    />
+
+                    <div class="space-y-0.5">
+                      ${pTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+
+              <!-- Coluna de Tarefas Avulsas da Área -->
+              <div class="w-72 shrink-0 bg-[#F7F8FA]/60 border border-[#E5E7EB] rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between pb-1.5 border-b border-slate-200/70">
+                  <span class="font-semibold text-[13.5px] text-[#5C6470]">Avulsas (${escapeHtml(area.name)})</span>
+                  <span class="text-[11px] text-[#868E96]">${looseAreaTasks.length}</span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="+ Adicionar tarefa avulsa"
+                  onkeydown="if(event.key==='Enter'){ quickAddInlineTask(this.value, { areaId: '${area.id}' }); this.value=''; }"
+                  class="w-full text-[12.5px] text-[#1D2129] placeholder-[#1B88E5] bg-white rounded-lg px-2.5 py-1.5 focus:outline-none border border-slate-200/80"
+                />
+                <div class="space-y-0.5">
+                  ${looseAreaTasks.map(t => renderThingsTaskRow(t, { showContext: false })).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 3: PRIORIDADES (MATRIZ P1–P4)
+      if (mode === 'priorities') {
+        const openAreaTasks = allAreaTasks.filter(t => !t.completed);
+        const groups = [
+          { key: 'P1', title: 'P1 · Urgente', color: '#FF3B30' },
+          { key: 'P2', title: 'P2 · Alta', color: '#FF9500' },
+          { key: 'P3', title: 'P3 · Média', color: '#1B88E5' },
+          { key: 'P4', title: 'P4 · Normal', color: '#9AA1AC' }
+        ];
+        canvas.innerHTML = `
+          <div class="max-w-5xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${groups.map(g => {
+                const items = openAreaTasks.filter(t => (t.priority || 'P4') === g.key);
+                return `
+                  <div class="bg-[#F7F8FA]/70 border border-[#E5E7EB] rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full" style="background:${g.color}"></span>
+                        <h3 class="text-[13.5px] font-semibold text-[#1D2129]">${g.title}</h3>
+                      </div>
+                      <span class="text-[11.5px] text-[#868E96]">${items.length}</span>
+                    </div>
+                    <div class="space-y-0.5">
+                      ${items.length > 0
+                        ? items.map(t => renderThingsTaskRow(t, { showContext: true })).join('')
+                        : `<p class="text-[12px] text-[#9AA1AC] py-3">Nenhuma tarefa em ${g.key}</p>`
+                      }
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 4: KANBAN
+      if (mode === 'kanban') {
+        const todayStr = getLocalDateStr(0);
+        const cols = [
+          { id: 'someday', title: 'Someday', items: allAreaTasks.filter(t => !t.completed && t.someday) },
+          { id: 'anytime', title: 'Anytime', items: allAreaTasks.filter(t => !t.completed && !t.someday && t.date !== todayStr) },
+          { id: 'today', title: 'Today', items: allAreaTasks.filter(t => !t.completed && t.date === todayStr) },
+          { id: 'done', title: 'Concluído', items: allAreaTasks.filter(t => t.completed) }
+        ];
+        canvas.innerHTML = `
+          <div class="max-w-6xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5">
+              ${cols.map(col => `
+                <div
+                  ondragover="event.preventDefault()"
+                  ondrop="handleDropToKanbanColumn(event, '${col.id}', '${area.id}')"
+                  class="bg-[#F7F8FA] border border-[#E5E7EB] rounded-2xl p-3 space-y-2 min-h-[320px]"
+                >
+                  <div class="flex items-center justify-between px-1">
+                    <span class="text-[12.5px] font-semibold text-[#1D2129]">${col.title}</span>
+                    <span class="text-[11px] text-[#868E96]">${col.items.length}</span>
+                  </div>
+                  <div class="space-y-1.5">
+                    ${col.items.map(t => `
+                      <div
+                        draggable="true"
+                        ondragstart="handleTaskDragStart(event, '${t.id}')"
+                        onclick="toggleExpandTask('${t.id}')"
+                        class="bg-white border border-slate-200/80 rounded-xl p-2.5 shadow-2xs text-[12.5px] text-[#1D2129] cursor-pointer hover:border-[#1B88E5]/50"
+                      >
+                        <div class="font-medium ${t.completed ? 'line-through text-[#868E96]' : ''}">${escapeHtml(t.title)}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 5: TABELA NOTION
+      if (mode === 'table') {
+        const rows = allAreaTasks.filter(t => !t.completed);
+        canvas.innerHTML = `
+          <div class="max-w-5xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+            <div class="border border-[#E5E7EB] rounded-2xl overflow-hidden bg-white">
+              <table class="w-full text-left border-collapse text-[12.5px]">
+                <thead>
+                  <tr class="bg-[#F7F8FA] border-b border-[#E5E7EB] text-[#5C6470] font-semibold">
+                    <th class="py-2.5 px-3">Tarefa</th>
+                    <th class="py-2.5 px-3">Projeto</th>
+                    <th class="py-2.5 px-3">Prioridade</th>
+                    <th class="py-2.5 px-3">When</th>
+                    <th class="py-2.5 px-3">Deadline</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows.map(t => {
+                    const p = state.projects.find(x => x.id === t.projectId);
+                    return `
+                      <tr onclick="toggleExpandTask('${t.id}')" class="hover:bg-[#F7F8FA]/80 cursor-pointer">
+                        <td class="py-2.5 px-3 font-medium text-[#1D2129]">${escapeHtml(t.title)}</td>
+                        <td class="py-2.5 px-3 text-[#5C6470]">${p ? escapeHtml(p.name) : '—'}</td>
+                        <td class="py-2.5 px-3">${t.priority || 'P4'}</td>
+                        <td class="py-2.5 px-3 text-[#5C6470]">${t.date ? formatDisplayDate(t.date) : (t.someday ? 'Someday' : 'Anytime')}</td>
+                        <td class="py-2.5 px-3 text-[#FF3B30]">${t.deadline ? formatDisplayDate(t.deadline) : '—'}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 6: CALENDÁRIO DA ÁREA
+      if (mode === 'calendar') {
+        const days = Array.from({ length: 14 }, (_, i) => getLocalDateStr(i));
+        canvas.innerHTML = `
+          <div class="max-w-5xl mx-auto space-y-6 pb-12">
+            ${headerHtml}
+            <div class="grid grid-cols-2 md:grid-cols-7 gap-2.5">
+              ${days.map(dStr => {
+                const items = allAreaTasks.filter(t => !t.completed && (t.date === dStr || t.deadline === dStr));
+                return `
+                  <div class="border border-[#E5E7EB] rounded-xl p-2.5 min-h-[120px] bg-white space-y-1.5">
+                    <div class="text-[11.5px] font-semibold text-[#5C6470]">${formatDisplayDate(dStr)}</div>
+                    <div class="space-y-1">
+                      ${items.map(t => `
+                        <div onclick="toggleExpandTask('${t.id}')" class="text-[11px] bg-[#F7F8FA] px-2 py-1 rounded-md truncate text-[#1D2129] cursor-pointer hover:bg-[#E8F1FD]">
+                          ${escapeHtml(t.title)}
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // VISÃO 7: ROADMAP
+      canvas.innerHTML = `
+        <div class="max-w-5xl mx-auto space-y-6 pb-12">
+          ${headerHtml}
+          <div class="space-y-3">
+            ${areaProjects.length > 0 ? areaProjects.map(p => {
+              const pct = getProjectProgress(p.id);
+              const total = state.tasks.filter(t => t.projectId === p.id).length;
+              const done = state.tasks.filter(t => t.projectId === p.id && t.completed).length;
+              return `
+                <div onclick="selectView('project:${p.id}')" class="border border-[#E5E7EB] rounded-xl p-4 bg-white space-y-2 cursor-pointer hover:border-[#1B88E5]/50">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                      ${renderProgressRingSVG(pct, 18)}
+                      <span class="font-semibold text-[14px] text-[#1D2129]">${escapeHtml(p.name)}</span>
+                    </div>
+                    <span class="text-[12px] text-[#868E96]">${done}/${total} concluídas · ${Math.round(pct * 100)}%</span>
+                  </div>
+                  <div class="w-full h-2 bg-[#F1F3F5] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#1B88E5] rounded-full" style="width:${Math.round(pct * 100)}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('') : `<p class="text-[13px] text-[#868E96]">Crie projetos nesta área para visualizar o roadmap.</p>`}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // PAINEL LATERAL DIREITO (GOOGLE AGENDA)
+    // =========================================================================
+    function toggleRightAgendaPanel() {
+      state.rightAgendaOpen = !state.rightAgendaOpen;
+      saveState();
+      applyRightAgendaVisibility();
+    }
+
+    function applyRightAgendaVisibility() {
+      const panel = document.getElementById('right-agenda-panel');
+      const dot = document.getElementById('google-sync-dot');
+      if (!panel) return;
+      if (state.rightAgendaOpen) {
+        panel.classList.remove('hidden');
+        if (dot) dot.classList.replace('bg-[#C5CAD3]', 'bg-[#34C759]');
+      } else {
+        panel.classList.add('hidden');
+        if (dot) dot.classList.replace('bg-[#34C759]', 'bg-[#C5CAD3]');
+      }
+    }
+
+    function shiftAgendaPanelDate(delta) {
+      const base = state.agendaPanelDate || getLocalDateStr(0);
+      const [y, m, d] = base.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      const ny = dt.getFullYear();
+      const nm = String(dt.getMonth() + 1).padStart(2, '0');
+      const nd = String(dt.getDate()).padStart(2, '0');
+      state.agendaPanelDate = `${ny}-${nm}-${nd}`;
+      renderRightAgendaPanel();
+    }
+
+    function resetAgendaPanelDate() {
+      state.agendaPanelDate = getLocalDateStr(0);
+      renderRightAgendaPanel();
+    }
+
+    function setAgendaPanelDate(dStr) {
+      state.agendaPanelDate = dStr;
+      renderRightAgendaPanel();
+    }
+
+    function toggleAgendaFilterPopover(e) {
+      e.stopPropagation();
+      const pop = document.getElementById('agenda-filter-popover');
+      if (pop) pop.classList.toggle('hidden');
+    }
+
+    function setAgendaPanelFilter(val) {
+      state.agendaPanelFilter = val;
+      saveState();
+      renderRightAgendaPanel();
+    }
+
+    function openTaskFromAgendaPanel(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      renderAgendaTaskModal(t.id);
+    }
+
+    function renderAgendaTaskModal(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      const modal = document.getElementById('agenda-task-modal');
+      const card = document.getElementById('agenda-task-modal-card');
+      if (!t || !modal || !card) return;
+
+      const todayStr = getLocalDateStr(0);
+      const tomorrowStr = getLocalDateStr(1);
+
+      let currentDest = 'inbox';
+      if (t.projectId) currentDest = `project:${t.projectId}`;
+      else if (t.areaId) currentDest = `area:${t.areaId}`;
+      else if (t.someday) currentDest = 'someday';
+      else if (t.anytime) currentDest = 'anytime';
+
+      let destIconSvg = `
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+          <rect x="2.5" y="3" width="15" height="14" rx="3" fill="#1B88E5"/>
+          <path d="M5.5 11.5H7.8L8.6 13.2H11.4L12.2 11.5H14.5V14.2C14.5 14.64 14.14 15 13.7 15H6.3C5.86 15 5.5 14.64 5.5 14.2V11.5Z" fill="white"/>
+          <path d="M6.5 6.5H13.5V9.8H11.5L10.8 11.2H9.2L8.5 9.8H6.5V6.5Z" fill="white" fill-opacity="0.9"/>
+        </svg>
+      `;
+      if (t.projectId) {
+        destIconSvg = renderProgressRingSVG(getProjectProgress(t.projectId), 16);
+      } else if (t.areaId) {
+        destIconSvg = `
+          <svg class="w-4 h-4 text-[#3A9A8C] shrink-0" viewBox="0 0 20 20" fill="none">
+            <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        `;
+      } else if (t.someday) {
+        destIconSvg = `
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+            <rect x="2.5" y="4" width="15" height="3.2" rx="1" fill="#C9B472"/>
+            <path d="M3.8 8H16.2V15C16.2 15.83 15.53 16.5 14.7 16.5H5.3C4.47 16.5 3.8 15.83 3.8 15V8Z" fill="#C9B472"/>
+            <rect x="8" y="10.2" width="4" height="1.5" rx="0.75" fill="white"/>
+          </svg>
+        `;
+      } else if (t.anytime) {
+        destIconSvg = `
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="none">
+            <path d="M10 3L17 6.8L10 10.6L3 6.8L10 3Z" fill="#2BB39B"/>
+            <path d="M3 10.3L10 14.1L17 10.3" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3 13.6L10 17.4L17 13.6" stroke="#2BB39B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        `;
+      }
+
+      let destOptions = `
+        <option value="inbox" ${currentDest === 'inbox' ? 'selected' : ''}>Inbox</option>
+        <option value="anytime" ${currentDest === 'anytime' ? 'selected' : ''}>Anytime</option>
+        <option value="someday" ${currentDest === 'someday' ? 'selected' : ''}>Someday</option>
+      `;
+      if (state.areas.length > 0 || state.projects.length > 0) {
+        destOptions += `<optgroup label="Áreas & Projetos">`;
+        state.areas.forEach(a => {
+          destOptions += `<option value="area:${a.id}" ${currentDest === `area:${a.id}` ? 'selected' : ''}>${escapeHtml(a.name)}</option>`;
+        });
+        state.projects.forEach(p => {
+          destOptions += `<option value="project:${p.id}" ${currentDest === `project:${p.id}` ? 'selected' : ''}>${escapeHtml(p.name)}</option>`;
+        });
+        destOptions += `</optgroup>`;
+      }
+
+      card.innerHTML = `
+        <div class="px-5 pt-5 pb-3.5 space-y-3 bg-white">
+          <div class="flex items-start gap-3">
+            <button onclick="toggleTaskComplete('${t.id}'); closeAgendaTaskModal();" class="things-checkbox mt-1 ${t.completed ? 'checked' : ''}">
+              ${t.completed ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+            </button>
+            <div class="flex-1 space-y-1.5 min-w-0">
+              <input
+                type="text"
+                value="${escapeHtml(t.title)}"
+                oninput="updateTaskField('${t.id}', 'title', this.value)"
+                onkeydown="if(event.key==='Enter'){ closeAgendaTaskModal(); renderAll(); }"
+                class="w-full text-[15.5px] font-semibold text-[#1D2129] focus:outline-none"
+              />
+              <textarea
+                rows="2"
+                placeholder="Notes"
+                oninput="updateTaskField('${t.id}', 'notes', this.value)"
+                class="w-full text-[13px] text-[#5C6470] placeholder-[#B0B7C3] focus:outline-none resize-none"
+              >${escapeHtml(t.notes || '')}</textarea>
+
+              <!-- Checklist rápida -->
+              <div class="space-y-1 pt-1">
+                ${(t.checklist || []).map((c, idx) => `
+                  <div class="flex items-center gap-2 text-[12.5px]">
+                    <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleTaskChecklistItem('${t.id}', ${idx}); renderAgendaTaskModal('${t.id}');" class="rounded accent-[#1B88E5] cursor-pointer" />
+                    <span class="${c.done ? 'line-through text-[#9AA1AC]' : 'text-[#1D2129]'}">${escapeHtml(c.text)}</span>
+                  </div>
+                `).join('')}
+                <div class="flex items-center gap-2 pt-0.5">
+                  <span class="w-3 h-3 rounded-full border border-[#C5CAD3]"></span>
+                  <input
+                    type="text"
+                    placeholder="+ Item de checklist"
+                    onkeydown="if(event.key==='Enter'){ addTaskChecklistItem('${t.id}', this.value); renderAgendaTaskModal('${t.id}'); }"
+                    class="w-full text-[12.5px] text-[#1D2129] placeholder-[#B0B7C3] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+            <button onclick="closeAgendaTaskModal(); renderAll();" title="Fechar" class="w-7 h-7 rounded-full hover:bg-[#F1F3F4] text-[#868E96] hover:text-[#1D2129] inline-flex items-center justify-center text-base leading-none shrink-0 cursor-pointer">×</button>
+          </div>
+
+          <!-- Atalhos rápidos de reorganização de data -->
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="flex flex-wrap items-center gap-1.5 text-[12px]">
+              <button
+                onclick="updateTaskWhenDate('${t.id}', '${todayStr}', false); renderAgendaTaskModal('${t.id}');"
+                class="px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${t.date === todayStr && !t.evening ? 'bg-[#FFF8DB] text-[#B78B00]' : 'bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2]'}"
+              >★ Today</button>
+
+              <button
+                onclick="updateTaskWhenDate('${t.id}', '${todayStr}', true); renderAgendaTaskModal('${t.id}');"
+                class="px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${t.date === todayStr && t.evening ? 'bg-[#EBF2FF] text-[#2B6CB0]' : 'bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2]'}"
+              >☾ This Evening</button>
+
+              <button
+                onclick="updateTaskWhenDate('${t.id}', '${tomorrowStr}', false); renderAgendaTaskModal('${t.id}');"
+                class="px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${t.date === tomorrowStr ? 'bg-[#FFEBF0] text-[#D62447]' : 'bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2]'}"
+              >📅 Tomorrow</button>
+
+              <label class="px-2.5 py-1 rounded-lg font-medium bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2] inline-flex items-center gap-1 cursor-pointer">
+                <span>Outro dia</span>
+                <input type="date" value="${t.date || ''}" onchange="updateTaskWhenDate('${t.id}', this.value, false); renderAgendaTaskModal('${t.id}');" class="bg-transparent text-[11.5px] text-[#1D2129] focus:outline-none cursor-pointer" />
+              </label>
+
+              <button
+                onclick="setTaskSomeday('${t.id}'); renderAgendaTaskModal('${t.id}');"
+                class="px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${t.someday ? 'bg-[#FBF6E6] text-[#8F7932]' : 'bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2]'}"
+              >📦 Someday</button>
+            </div>
+
+            <!-- Prioridade & Deadline -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[#868E96]">Prioridade:</span>
+                ${['P1', 'P2', 'P3', 'P4'].map(p => `
+                  <button
+                    onclick="updateTaskField('${t.id}', 'priority', '${p}'); renderAgendaTaskModal('${t.id}'); renderAll();"
+                    class="px-2 py-0.5 rounded-md font-medium inline-flex items-center gap-1 cursor-pointer ${(t.priority || 'P4') === p ? 'bg-[#E8F0FE] text-[#1A73E8]' : 'bg-[#F7F8FA] text-[#5C6470] hover:bg-[#ECEEF2]'}"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" style="background:${getPriorityDotColor(p)}"></span>${p}
+                  </button>
+                `).join('')}
+              </div>
+
+              <label class="inline-flex items-center gap-1.5 text-[#5C6470] bg-[#F7F8FA] hover:bg-[#ECEEF2] px-2.5 py-1 rounded-lg cursor-pointer">
+                <span class="text-[#FF3B30]">⚑</span>
+                <span>Deadline:</span>
+                <input type="date" value="${t.deadline || ''}" onchange="updateTaskField('${t.id}', 'deadline', this.value); renderAgendaTaskModal('${t.id}'); renderAll();" class="bg-transparent text-[11.5px] text-[#1D2129] focus:outline-none cursor-pointer" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rodapé integrado: Mover de Projeto/Área + Botão Concluir Edição -->
+        <div class="bg-[#F2F3F7] border-t border-[#E5E7EB]/80 px-5 py-2.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            ${destIconSvg}
+            <select
+              onchange="moveTaskDestination('${t.id}', this.value)"
+              class="bg-transparent text-[12.5px] font-semibold text-[#1D2129] focus:outline-none cursor-pointer truncate max-w-[230px]"
+            >
+              ${destOptions}
+            </select>
+          </div>
+
+          <button
+            onclick="closeAgendaTaskModal(); renderAll();"
+            class="px-4 py-1.5 rounded-full bg-[#2B84F6] hover:bg-[#1B72E4] text-white text-[12.5px] font-semibold transition-colors cursor-pointer"
+          >Pronto</button>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function moveTaskDestination(taskId, dest) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      if (dest.startsWith('project:')) {
+        const pId = dest.split(':')[1];
+        const p = state.projects.find(x => x.id === pId);
+        t.projectId = pId;
+        t.areaId = p && p.areaId ? p.areaId : '';
+        t.someday = false;
+        t.anytime = true;
+      } else if (dest.startsWith('area:')) {
+        t.projectId = '';
+        t.areaId = dest.split(':')[1];
+        t.someday = false;
+        t.anytime = true;
+      } else if (dest === 'someday') {
+        t.projectId = '';
+        t.areaId = '';
+        t.someday = true;
+        t.date = '';
+        t.evening = false;
+      } else if (dest === 'anytime') {
+        t.projectId = '';
+        t.areaId = '';
+        t.someday = false;
+        t.anytime = true;
+      } else {
+        t.projectId = '';
+        t.areaId = '';
+        t.someday = false;
+        t.anytime = false;
+      }
+      saveState();
+      renderAll();
+      renderAgendaTaskModal(taskId);
+    }
+
+    function closeAgendaTaskModal() {
+      const modal = document.getElementById('agenda-task-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function renderRightAgendaPanel() {
+      const selectedDate = state.agendaPanelDate || getLocalDateStr(0);
+      const todayStr = getLocalDateStr(0);
+      const [sy, sm, sd] = selectedDate.split('-').map(Number);
+      const selObj = new Date(sy, sm - 1, sd);
+
+      const monthName = selObj.toLocaleDateString('pt-BR', { month: 'long' });
+      const titleEl = document.getElementById('agenda-panel-month-title');
+      if (titleEl) {
+        titleEl.textContent = `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${sy}`;
+      }
+
+      // Tira de 5 dias centrada no dia selecionado
+      const stripEl = document.getElementById('agenda-panel-day-strip');
+      if (stripEl) {
+        const weekdays = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+        stripEl.innerHTML = [-2, -1, 0, 1, 2].map(offset => {
+          const d = new Date(sy, sm - 1, sd + offset);
+          const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const isSelected = dStr === selectedDate;
+          const isToday = dStr === todayStr;
+          return `
+            <button
+              onclick="setAgendaPanelDate('${dStr}')"
+              class="py-1 rounded-xl flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${isSelected ? 'bg-[#E8F0FE]' : 'hover:bg-[#F1F3F4]'}"
+            >
+              <span class="text-[9.5px] font-semibold ${isSelected ? 'text-[#1A73E8]' : 'text-[#70757A]'}">${weekdays[d.getDay()]}</span>
+              <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[12px] font-semibold ${isSelected ? 'bg-[#1A73E8] text-white' : (isToday ? 'text-[#1A73E8]' : 'text-[#3C4043]')}">
+                ${d.getDate()}
+              </span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      // Filtro hierárquico padronizado (Áreas + Projetos)
+      const filterBar = document.getElementById('agenda-panel-filter-bar');
+      if (filterBar) {
+        const f = state.agendaPanelFilter || 'all';
+        let currentLabel = 'Agenda & Tarefas';
+        if (f === 'calendar_only') currentLabel = 'Agenda Pessoal';
+        else if (f === 'tasks_only') currentLabel = 'Somente Tarefas';
+        else if (f.startsWith('area:')) {
+          const a = state.areas.find(x => x.id === f.split(':')[1]);
+          if (a) currentLabel = a.name;
+        } else if (f.startsWith('project:')) {
+          const p = state.projects.find(x => x.id === f.split(':')[1]);
+          if (p) currentLabel = p.name;
+        }
+
+        filterBar.innerHTML = `
+          <div class="relative">
+            <button
+              onclick="toggleAgendaFilterPopover(event)"
+              class="w-full px-2 py-1 rounded-lg hover:bg-[#F1F3F4] flex items-center justify-between text-[12px] font-medium text-[#3C4043] cursor-pointer"
+            >
+              <span class="flex items-center gap-2 truncate">
+                <svg class="w-3.5 h-3.5 text-[#1A73E8] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="17" rx="3"/>
+                  <path d="M3 9h18M8 2v4M16 2v4" stroke-linecap="round"/>
+                </svg>
+                <span class="truncate">${escapeHtml(currentLabel)}</span>
+              </span>
+              <svg class="w-3.5 h-3.5 text-[#5F6368] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+
+            <div id="agenda-filter-popover" onclick="event.stopPropagation()" class="hidden absolute left-0 right-0 top-8 max-h-64 overflow-y-auto overflow-x-hidden bg-white rounded-xl shadow-things-float border border-slate-200/90 py-1.5 z-40 text-[12px]">
+              <button onclick="setAgendaPanelFilter('all')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between ${f === 'all' ? 'font-semibold text-[#1A73E8]' : 'text-[#1D2129]'} cursor-pointer">
+                <span>Agenda & Tarefas</span>${f === 'all' ? '<span>✓</span>' : ''}
+              </button>
+              <button onclick="setAgendaPanelFilter('calendar_only')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between ${f === 'calendar_only' ? 'font-semibold text-[#1A73E8]' : 'text-[#1D2129]'} cursor-pointer">
+                <span>Agenda Pessoal</span>${f === 'calendar_only' ? '<span>✓</span>' : ''}
+              </button>
+              <button onclick="setAgendaPanelFilter('tasks_only')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center justify-between ${f === 'tasks_only' ? 'font-semibold text-[#1A73E8]' : 'text-[#1D2129]'} cursor-pointer">
+                <span>Somente Tarefas</span>${f === 'tasks_only' ? '<span>✓</span>' : ''}
+              </button>
+              ${state.areas.length > 0 ? `<div class="my-1 border-t border-slate-100"></div>` : ''}
+              ${state.areas.map(a => {
+                const aProjects = state.projects.filter(p => p.areaId === a.id);
+                return `
+                  <button onclick="setAgendaPanelFilter('area:${a.id}')" class="w-full px-3 py-1.5 text-left hover:bg-[#F7F8FA] flex items-center gap-2 font-semibold text-[#1D2129] cursor-pointer">
+                    <svg class="w-3.5 h-3.5 text-[#3A9A8C] shrink-0" viewBox="0 0 20 20" fill="none">
+                      <path d="M10 2.5L16.8 6.4V14.2L10 18.1L3.2 14.2V6.4L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                      <path d="M3.5 6.6L10 10.3L16.5 6.6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                      <path d="M10 10.3V17.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                    </svg>
+                    <span class="truncate">${escapeHtml(a.name)}</span>
+                  </button>
+                  ${aProjects.map(p => `
+                    <button onclick="setAgendaPanelFilter('project:${p.id}')" class="w-full pl-7 pr-3 py-1 text-left hover:bg-[#F7F8FA] flex items-center gap-2 text-[#5C6470] cursor-pointer">
+                      ${renderProgressRingSVG(getProjectProgress(p.id), 13)}
+                      <span class="truncate">${escapeHtml(p.name)}</span>
+                    </button>
+                  `).join('')}
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // Timeline do dia
+      const timelineEl = document.getElementById('right-agenda-timeline');
+      if (!timelineEl) return;
+
+      const f = state.agendaPanelFilter || 'all';
+      const showEvents = f === 'all' || f === 'calendar_only';
+      const showTasks = f !== 'calendar_only';
+
+      const dayEvents = showEvents
+        ? state.calendarEvents.filter(ev => ev.date === selectedDate)
+        : [];
+
+      let dayTasks = showTasks
+        ? state.tasks.filter(t => !t.completed && t.date === selectedDate)
+        : [];
+
+      if (f.startsWith('area:')) {
+        const areaId = f.split(':')[1];
+        const areaProjIds = new Set(state.projects.filter(p => p.areaId === areaId).map(p => p.id));
+        dayTasks = dayTasks.filter(t => t.areaId === areaId || (t.projectId && areaProjIds.has(t.projectId)));
+      } else if (f.startsWith('project:')) {
+        const projId = f.split(':')[1];
+        dayTasks = dayTasks.filter(t => t.projectId === projId);
+      }
+
+      if (dayEvents.length === 0 && dayTasks.length === 0) {
+        timelineEl.innerHTML = `<div class="py-10 text-center text-[12px] text-[#80868B]">Nenhum compromisso ou tarefa para este dia.</div>`;
+        return;
+      }
+
+      timelineEl.innerHTML = `
+        ${dayEvents.map(ev => `
+          <div
+            onclick="openEventDetailModal('${ev.id}')"
+            title="Clique para ver detalhes do evento"
+            class="bg-[#E8F0FE] hover:bg-[#DCE8FD] border-l-[3px] border-[#1A73E8] rounded-lg px-2.5 py-2 space-y-0.5 cursor-pointer transition-colors"
+          >
+            <div class="flex items-center justify-between gap-2">
+              ${ev.time ? `<span class="text-[11px] font-semibold text-[#1A73E8] tabular-nums">${escapeHtml(ev.time)}${ev.endTime ? ` – ${escapeHtml(ev.endTime)}` : ''}</span>` : '<span></span>'}
+              ${ev.meetLink ? `<span class="text-[10px] font-medium text-[#1A73E8] bg-white/80 px-1.5 py-0.2 rounded">Meet</span>` : ''}
+            </div>
+            <div class="text-[12.5px] font-medium text-[#1D2129] leading-snug">${escapeHtml(ev.title)}</div>
+            ${ev.location ? `<div class="text-[11px] text-[#5F6368] truncate">${escapeHtml(ev.location)}</div>` : ''}
+          </div>
+        `).join('')}
+
+        ${dayTasks.map(t => `
+          <div
+            onclick="openTaskFromAgendaPanel('${t.id}')"
+            title="Clique para abrir e editar tarefa"
+            class="bg-[#F8F9FA] hover:bg-[#F1F3F4] border border-[#E5E7EB] rounded-lg px-2.5 py-2 flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <button onclick="event.stopPropagation(); toggleTaskComplete('${t.id}')" class="things-checkbox"></button>
+            <span class="text-[12.5px] text-[#1D2129] truncate">${escapeHtml(t.title)}</span>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    // =========================================================================
+    // DETALHES DO EVENTO GOOGLE CALENDAR
+    // =========================================================================
+    function openEventDetailModal(eventId) {
+      const ev = state.calendarEvents.find(x => x.id === eventId);
+      if (!ev) return;
+
+      const modal = document.getElementById('event-detail-modal');
+      const titleEl = document.getElementById('ev-detail-title');
+      const dtEl = document.getElementById('ev-detail-datetime');
+      const bodyEl = document.getElementById('ev-detail-body');
+      const footerEl = document.getElementById('ev-detail-footer');
+      if (!modal || !titleEl || !dtEl || !bodyEl || !footerEl) return;
+
+      titleEl.textContent = ev.title || '(Sem título)';
+
+      // Formatar data e horário legíveis
+      let dateFormatted = ev.date || '';
+      if (ev.date && ev.date.includes('-')) {
+        const [y, m, d] = ev.date.split('-').map(Number);
+        const dtObj = new Date(y, m - 1, d);
+        const weekday = dtObj.toLocaleDateString('pt-BR', { weekday: 'long' });
+        const dayMonth = dtObj.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' });
+        dateFormatted = `${weekday.charAt(0).toUpperCase() + weekday.slice(1)}, ${dayMonth}`;
+      }
+      const timeRange = ev.time
+        ? (ev.endTime ? `${ev.time} – ${ev.endTime}` : ev.time)
+        : 'Dia inteiro';
+      dtEl.textContent = `${dateFormatted} · ${timeRange}`;
+
+      let rowsHtml = '';
+
+      if (ev.meetLink) {
+        rowsHtml += `
+          <div class="flex items-center justify-between gap-3 bg-[#E8F0FE]/70 border border-[#D2E3FC] rounded-xl p-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <svg class="w-4 h-4 text-[#1A73E8] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+              <div class="min-w-0">
+                <div class="text-[12.5px] font-semibold text-[#1A73E8]">Videoconferência</div>
+                <div class="text-[11px] text-[#5F6368] truncate">${escapeHtml(ev.meetLink)}</div>
+              </div>
+            </div>
+            <a href="${escapeHtml(ev.meetLink)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-[#1A73E8] hover:bg-[#1557B0] text-white text-[12px] font-semibold shrink-0 transition-colors">
+              Entrar
+            </a>
+          </div>
+        `;
+      }
+
+      if (ev.location) {
+        rowsHtml += `
+          <div class="flex items-start gap-2.5">
+            <svg class="w-4 h-4 text-[#5F6368] mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.33-6-10a6 6 0 1112 0c0 4.67-6 10-6 10z"/>
+              <circle cx="12" cy="11" r="2.2"/>
+            </svg>
+            <span class="text-[#3C4043]">${escapeHtml(ev.location)}</span>
+          </div>
+        `;
+      }
+
+      if (Array.isArray(ev.attendees) && ev.attendees.length > 0) {
+        rowsHtml += `
+          <div class="flex items-start gap-2.5">
+            <svg class="w-4 h-4 text-[#5F6368] mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+            <div class="flex flex-wrap gap-1.5">
+              ${ev.attendees.map(person => `
+                <span class="px-2 py-0.5 rounded-full bg-[#F1F3F4] text-[#3C4043] text-[11.5px] font-medium">${escapeHtml(person)}</span>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (ev.description) {
+        rowsHtml += `
+          <div class="flex items-start gap-2.5 pt-1 border-t border-slate-100">
+            <svg class="w-4 h-4 text-[#5F6368] mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h10"/>
+            </svg>
+            <p class="text-[12.5px] text-[#5C6470] leading-relaxed whitespace-pre-line">${escapeHtml(ev.description)}</p>
+          </div>
+        `;
+      }
+
+      if (!rowsHtml) {
+        rowsHtml = `<p class="text-[12.5px] text-[#868E96]">Nenhuma descrição ou detalhe adicional registrado neste evento.</p>`;
+      }
+
+      bodyEl.innerHTML = rowsHtml;
+
+      footerEl.innerHTML = `
+        <span class="flex items-center gap-1.5 text-[#5F6368]">
+          <span class="w-2 h-2 rounded-full bg-[#1A73E8]"></span>
+          <span>${escapeHtml(ev.calendarName || 'Google Calendar')}</span>
+        </span>
+        ${ev.htmlLink
+          ? `<a href="${escapeHtml(ev.htmlLink)}" target="_blank" rel="noopener noreferrer" class="font-medium text-[#1A73E8] hover:underline">Abrir no Google Calendar ↗</a>`
+          : `<button onclick="closeEventDetailModal()" class="font-medium text-[#1A73E8] hover:underline cursor-pointer">Fechar</button>`
+        }
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEventDetailModal() {
+      const modal = document.getElementById('event-detail-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // GOOGLE AGENDA SYNC, BACKUP JSON & INICIALIZAÇÃO
+    // =========================================================================
+    function openGoogleSyncModal() {
+      const m = document.getElementById('google-sync-modal');
+      if (!m) return;
+      document.getElementById('google-client-id-input').value = state.googleClientId || '';
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeGoogleSyncModal() {
+      const m = document.getElementById('google-sync-modal');
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function connectAndSyncGoogleCalendar() {
+      const cid = document.getElementById('google-client-id-input').value.trim();
+      if (!cid) return;
+      state.googleClientId = cid;
+      saveState();
+      if (window.google && google.accounts && google.accounts.oauth2) {
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: cid,
+          scope: 'https://www.googleapis.com/auth/calendar.readonly',
+          callback: async (resp) => {
+            if (resp && resp.access_token) {
+              state.googleAccessToken = resp.access_token;
+              await fetchGoogleCalendarEvents();
+              closeGoogleSyncModal();
+            }
+          }
+        });
+        client.requestAccessToken();
+      }
+    }
+
+    async function fetchGoogleCalendarEvents() {
+      if (!state.googleAccessToken) return;
+      try {
+        const timeMin = new Date().toISOString();
+        const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin)}&singleEvents=true&orderBy=startTime&maxResults=40`;
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${state.googleAccessToken}` } });
+        const data = await res.json();
+        if (Array.isArray(data.items)) {
+          state.calendarEvents = data.items.map(item => {
+            const rawStart = item.start.dateTime || item.start.date || '';
+            const rawEnd = item.end ? (item.end.dateTime || item.end.date || '') : '';
+            const datePart = rawStart.slice(0, 10);
+            const timePart = rawStart.includes('T') ? rawStart.slice(11, 16) : '';
+            const endTimePart = rawEnd.includes('T') ? rawEnd.slice(11, 16) : '';
+            const attendees = Array.isArray(item.attendees)
+              ? item.attendees.map(a => a.displayName || a.email).filter(Boolean)
+              : [];
+            return {
+              id: item.id,
+              title: item.summary || '(Sem título)',
+              date: datePart,
+              time: timePart,
+              endTime: endTimePart,
+              location: item.location || '',
+              description: item.description || '',
+              meetLink: item.hangoutLink || '',
+              htmlLink: item.htmlLink || '',
+              calendarName: 'Google Calendar',
+              attendees
+            };
+          });
+          saveState();
+          renderAll();
+        }
+      } catch (e) {}
+    }
+
+    function disconnectGoogle() {
+      state.googleAccessToken = '';
+      saveState();
+      renderAll();
+    }
+
+    function importICSFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result || '';
+        const blocks = text.split('BEGIN:VEVENT').slice(1);
+        const imported = [];
+        blocks.forEach((b, idx) => {
+          const sumMatch = b.match(/SUMMARY:(.*)/);
+          const dtMatch = b.match(/DTSTART[^:]*:(\d{8})(T(\d{4}))?/);
+          const dtEndMatch = b.match(/DTEND[^:]*:(\d{8})(T(\d{4}))?/);
+          const locMatch = b.match(/LOCATION:(.*)/);
+          const descMatch = b.match(/DESCRIPTION:(.*)/);
+          if (sumMatch && dtMatch) {
+            const rawD = dtMatch[1];
+            const dateStr = `${rawD.slice(0, 4)}-${rawD.slice(4, 6)}-${rawD.slice(6, 8)}`;
+            const timeStr = dtMatch[3] ? `${dtMatch[3].slice(0, 2)}:${dtMatch[3].slice(2, 4)}` : '';
+            const endTimeStr = (dtEndMatch && dtEndMatch[3]) ? `${dtEndMatch[3].slice(0, 2)}:${dtEndMatch[3].slice(2, 4)}` : '';
+            const descText = descMatch ? descMatch[1].replace(/\\n/g, '\n').trim() : '';
+            const urlMatch = (descText + ' ' + (locMatch ? locMatch[1] : '')).match(/https?:\/\/[^\s\\]+/);
+            imported.push({
+              id: 'ics_' + Date.now() + '_' + idx,
+              title: sumMatch[1].trim(),
+              date: dateStr,
+              time: timeStr,
+              endTime: endTimeStr,
+              location: locMatch ? locMatch[1].trim() : '',
+              description: descText,
+              meetLink: urlMatch ? urlMatch[0] : '',
+              calendarName: 'Arquivo .ics'
+            });
+          }
+        });
+        state.calendarEvents = [...state.calendarEvents, ...imported];
+        saveState();
+        renderAll();
+        closeGoogleSyncModal();
+      };
+      reader.readAsText(file);
+    }
+
+    function clearCalendarEvents() {
+      state.calendarEvents = [];
+      saveState();
+      renderAll();
+    }
+
+    function exportDataJSON() {
+      const blob = new Blob([JSON.stringify({
+        areas: state.areas,
+        projects: state.projects,
+        tasks: state.tasks,
+        calendarEvents: state.calendarEvents
+      }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `things3-backup-${getLocalDateStr(0)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importDataJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed.areas)) state.areas = parsed.areas;
+          if (Array.isArray(parsed.projects)) state.projects = parsed.projects;
+          if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks;
+          if (Array.isArray(parsed.calendarEvents)) state.calendarEvents = parsed.calendarEvents;
+          saveState();
+          renderAll();
+        } catch (err) {}
+      };
+      reader.readAsText(file);
+    }
+
+    function renderAll() {
+      renderTopFilterBars();
+      renderSidebar();
+      renderMainCanvas();
+      applyRightAgendaVisibility();
+      renderRightAgendaPanel();
+    }
+
+    // Fechamento global de popovers e recolhimento automático de tarefa expandida ao clicar fora
+    document.addEventListener('click', (e) => {
+      const popovers = [
+        'new-list-popover',
+        'priority-filter-popover',
+        'project-filter-popover',
+        'area-view-menu-popover',
+        'project-more-menu',
+        'agenda-filter-popover',
+        'area-context-menu',
+        'item-context-menu'
+      ];
+      popovers.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      closeAllQePopovers();
+
+      if (state.expandedTaskId && !e.target.closest('[data-expanded-task-card="true"]')) {
+        state.expandedTaskId = null;
+        renderMainCanvas();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeQuickEntryModal();
+        closeCreateModal();
+        closeGoogleSyncModal();
+        closeDeleteAreaModal();
+        closeEventDetailModal();
+        closeAgendaTaskModal();
+        if (state.expandedTaskId) {
+          state.expandedTaskId = null;
+          renderMainCanvas();
+        }
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      if (!state.agendaPanelDate) state.agendaPanelDate = getLocalDateStr(0);
+      renderAll();
+    });
+  </script>
+</body>
+</html>
